@@ -11,9 +11,9 @@ class Message {
   final String? mediaUrl;
   final String? replyToId;
   final bool isDeleted; // Thu hồi
-  final bool isEdited; // 🚀 MỚI: Đánh dấu đã chỉnh sửa
-  final bool isPinned; // 🚀 MỚI: Đánh dấu tin nhắn ghim
-  final Map<String, String> reactions; // 🚀 MỚI: Map lưu trữ <UID, Emoji> (VD: {'uid123': '❤️'})
+  final bool isEdited; // Đánh dấu đã chỉnh sửa
+  final bool isPinned; // Đánh dấu tin nhắn ghim
+  final Map<String, String> reactions; // Map lưu trữ <UID, Emoji> (VD: {'uid123': '❤️'})
   final List<String> readBy;
   final DateTime createdAt;
 

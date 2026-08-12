@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/data/user_repository.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import '../../../../core/utils/theme_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -262,6 +263,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     value: isOnline,
                     activeColor: Colors.green,
                     onChanged: (value) => _toggleOnlineStatus(value),
+                  ),
+                  const Divider(height: 1, indent: 60),
+
+                  // 2.5 Chế độ tối
+                  SwitchListTile(
+                    secondary: CircleAvatar(
+                      backgroundColor: Colors.indigo.withOpacity(0.1),
+                      child: const Icon(Icons.dark_mode_rounded, color: Colors.indigo),
+                    ),
+                    title: Text('Giao diện tối', style: GoogleFonts.nunito(fontWeight: FontWeight.bold)),
+                    value: ref.watch(themeProvider) == ThemeMode.dark,
+                    activeColor: Colors.indigo,
+                    onChanged: (value) => ref.read(themeProvider.notifier).toggleTheme(),
                   ),
                   const Divider(height: 1, indent: 60),
 

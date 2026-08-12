@@ -10,7 +10,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../../../../features/auth/data/user_repository.dart';
 import '../../data/chat_repository.dart';
-import '../../domain/models/message_model.dart'; // 🚀 IMPORT THÊM MODEL TIN NHẮN
+import '../../domain/models/message_model.dart';
 
 class ChatSettingsScreen extends ConsumerStatefulWidget {
   final String targetId;
@@ -358,7 +358,7 @@ class ChatMediaScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final messagesAsync = ref.watch(chatStreamProvider(combinedId));
+    final messagesAsync = ref.watch(chatMediaStreamProvider(combinedId));
 
     return Scaffold(
       backgroundColor: Colors.white,

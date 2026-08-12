@@ -12,6 +12,13 @@ final chatStreamProvider = StreamProvider.family<List<Message>, String>((ref, co
   return ref.watch(chatRepositoryProvider).getMessages(currentUserId, targetId, isGroup);
 });
 
+final chatMediaStreamProvider = StreamProvider.family<List<Message>, String>((ref, combinedId) {
+  final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+  final isGroup = combinedId.startsWith('group_');
+  final targetId = combinedId.replaceFirst(RegExp(r'^(group_|single_)'), '');
+  return ref.watch(chatRepositoryProvider).getMediaMessages(currentUserId, targetId, isGroup);
+});
+
 final chatRoomStreamProvider = StreamProvider.family<Map<String, dynamic>?, String>((ref, combinedId) {
   final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
   final isGroup = combinedId.startsWith('group_');
@@ -79,7 +86,7 @@ class ChatRepository {
     await _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages').doc(messageId).update({'isDeleted': true, 'text': 'Tin nhắn đã bị thu hồi', 'mediaUrl': null});
   }
 
-  // 🚀 MỚI: Chỉnh sửa tin nhắn
+  // Chỉnh sửa tin nhắn
   Future<void> editMessage(String currentUserId, String receiverId, String messageId, String newText, bool isGroup) async {
     final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
     await _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages').doc(messageId).update({
@@ -88,7 +95,7 @@ class ChatRepository {
     });
   }
 
-  // 🚀 MỚI: Thả Reaction (Tim, Haha, Like...)
+  // Thả Reaction (Tim, Haha, Like...)
   Future<void> reactToMessage(String currentUserId, String receiverId, String messageId, String emoji, bool isGroup) async {
     final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
     // Dùng dấu chấm để update đúng field trong Map của Firestore
@@ -97,7 +104,7 @@ class ChatRepository {
     });
   }
 
-  // 🚀 MỚI: Xóa Reaction
+  // Xóa Reaction
   Future<void> removeReaction(String currentUserId, String receiverId, String messageId, bool isGroup) async {
     final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
     await _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages').doc(messageId).update({
@@ -105,7 +112,7 @@ class ChatRepository {
     });
   }
 
-  // 🚀 MỚI: Ghim / Bỏ ghim tin nhắn
+  // Ghim / Bỏ ghim tin nhắn
   Future<void> togglePinMessage(String currentUserId, String receiverId, String messageId, bool isGroup, bool isPinned) async {
     final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
     await _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages').doc(messageId).update({
@@ -127,6 +134,15 @@ class ChatRepository {
     final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
     return _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages')
         .orderBy('createdAt', descending: true).limit(50).snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) => Message.fromMap(doc.data(), doc.id)).toList());
+  }
+
+  // Lấy danh sách tin nhắn media (hình ảnh, voice) không bị giới hạn 50
+  Stream<List<Message>> getMediaMessages(String currentUserId, String receiverId, bool isGroup) {
+    final chatRoomId = _getChatRoomId(currentUserId, receiverId, isGroup);
+    return _firestore.collection('chat_rooms').doc(chatRoomId).collection('messages')
+        .where('type', whereIn: [MessageType.image.name, MessageType.audio.name])
+        .orderBy('createdAt', descending: true).limit(30).snapshots()
         .map((snapshot) => snapshot.docs.map((doc) => Message.fromMap(doc.data(), doc.id)).toList());
   }
 
@@ -155,31 +171,31 @@ class ChatRepository {
     });
   }
 
-  // 🚀 MỚI: Đổi tên nhóm
+  // Đổi tên nhóm
   Future<void> updateGroupName(String roomId, String newName) async {
     await _firestore.collection('chat_rooms').doc(roomId).update({'groupName': newName});
   }
 
-  // 🚀 MỚI: Đổi ảnh nhóm
+  // Đổi ảnh nhóm
   Future<void> updateGroupAvatar(String roomId, String newAvatarUrl) async {
     await _firestore.collection('chat_rooms').doc(roomId).update({'groupAvatar': newAvatarUrl});
   }
 
-  // 🚀 MỚI: Rời khỏi nhóm
+  // Rời khỏi nhóm
   Future<void> leaveGroup(String roomId, String currentUserId) async {
     await _firestore.collection('chat_rooms').doc(roomId).update({
       'users': FieldValue.arrayRemove([currentUserId])
     });
   }
 
-  // 🚀 MỚI: Thêm thành viên vào nhóm
+  // Thêm thành viên vào nhóm
   Future<void> addMembersToGroup(String roomId, List<String> newMemberIds) async {
     await _firestore.collection('chat_rooms').doc(roomId).update({
       'users': FieldValue.arrayUnion(newMemberIds)
     });
   }
 
-  // 🚀 MỚI: Đuổi (Kick) thành viên khỏi nhóm
+  // Đuổi (Kick) thành viên khỏi nhóm
   Future<void> kickMember(String roomId, String memberId) async {
     await _firestore.collection('chat_rooms').doc(roomId).update({
       'users': FieldValue.arrayRemove([memberId])

@@ -9,6 +9,7 @@ import '../../features/chat/presentation/screens/search_user_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../../features/projects/data/models/project_model.dart';
 import '../../features/projects/presentation/screens/project_detail_screen.dart';
+import '../../features/search/presentation/screens/global_search_screen.dart';
 
 
 // Đưa GoRouter vào một Provider để nó có thể đọc được trạng thái từ Riverpod
@@ -60,6 +61,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
           path: '/search',
           builder: (context, state) => const SearchUserScreen()
+      ),
+      GoRoute(
+        path: '/global-search',
+        builder: (context, state) => const GlobalSearchScreen(),
       ),
       GoRoute(
         path: '/forgot-password',
