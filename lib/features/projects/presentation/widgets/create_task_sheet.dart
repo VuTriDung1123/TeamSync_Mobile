@@ -89,6 +89,7 @@ class _CreateTaskSheetState extends ConsumerState<CreateTaskSheet> {
           checklist: _checklist,
           deadline: _selectedDeadline,
           createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
           createdBy: currentUserId,
         );
         await ref.read(taskRepositoryProvider).createTask(newTask);

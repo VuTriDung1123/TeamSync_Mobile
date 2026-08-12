@@ -39,12 +39,15 @@ class TaskRepository {
   Future<void> updateTaskStatus(String taskId, TaskStatus newStatus) async {
     await _firestore.collection('tasks').doc(taskId).update({
       'status': newStatus.name,
+      'updatedAt': FieldValue.serverTimestamp(),
     });
   }
 
   // 4. SỬA CHI TIẾT: Gán người làm (Assignee), đổi Deadline, đổi tên...
   Future<void> updateTaskDetails(String taskId, Map<String, dynamic> data) async {
-    await _firestore.collection('tasks').doc(taskId).update(data);
+    final updateData = Map<String, dynamic>.from(data);
+    updateData['updatedAt'] = FieldValue.serverTimestamp();
+    await _firestore.collection('tasks').doc(taskId).update(updateData);
   }
 
   // 5. XÓA: Xóa Task

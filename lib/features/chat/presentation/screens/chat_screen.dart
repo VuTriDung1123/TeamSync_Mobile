@@ -8,9 +8,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import 'package:record/record.dart';
+import 'package:path_provider/path_provider.dart';
+
 import '../../../../features/auth/data/user_repository.dart';
 import '../../data/chat_repository.dart';
 import '../../domain/models/message_model.dart';
+import '../widgets/audio_bubble.dart';
 import 'chat_settings_screen.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -38,6 +42,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   bool _isTyping = false;
   Message? _replyingTo;
   Message? _editingMessage;
+
+  final _audioRecorder = AudioRecorder();
+  bool _isRecording = false;
+  String? _recordingPath;
 
   final Map<String, GlobalKey> _messageKeys = {};
   String? _highlightedMessageId;
@@ -148,7 +156,72 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     _updateTypingStatus(false);
     _messageController.dispose();
     _scrollController.dispose();
+    _audioRecorder.dispose();
     super.dispose();
+  }
+
+  Future<void> _startRecording() async {
+    try {
+      if (await _audioRecorder.hasPermission()) {
+        final dir = await getApplicationDocumentsDirectory();
+        final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        await _audioRecorder.start(const RecordConfig(), path: path);
+        setState(() {
+          _isRecording = true;
+          _recordingPath = path;
+        });
+      }
+    } catch (e) {
+      debugPrint("Error starting record: $e");
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    try {
+      final path = await _audioRecorder.stop();
+      setState(() => _isRecording = false);
+      if (path != null) {
+        await _uploadVoice(path);
+      }
+    } catch (e) {
+      debugPrint("Error stopping record: $e");
+    }
+  }
+
+  Future<void> _uploadVoice(String path) async {
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+    if (currentUserId == null) return;
+
+    setState(() => _isUploadingImage = true);
+
+    try {
+      final file = File(path);
+      String fileName = path.split('/').last;
+      FormData formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: fileName),
+        'upload_preset': dotenv.env['CLOUDINARY_UPLOAD_PRESET'],
+      });
+
+      final dio = Dio();
+      final response = await dio.post('https://api.cloudinary.com/v1_1/${dotenv.env['CLOUDINARY_CLOUD_NAME']}/video/upload', data: formData);
+
+      if (response.statusCode == 200) {
+        final String mediaUrl = response.data['secure_url'];
+
+        await ref.read(chatRepositoryProvider).sendMessage(
+          currentUserId: currentUserId,
+          receiverId: widget.receiverId,
+          text: 'Tin nhắn thoại',
+          type: MessageType.audio,
+          mediaUrl: mediaUrl,
+          isGroup: widget.isGroup,
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lỗi tải đoạn ghi âm lên!')));
+    } finally {
+      if (mounted) setState(() => _isUploadingImage = false);
+    }
   }
 
   void _updateTypingStatus(bool isTyping) {
@@ -212,7 +285,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  // 🚀 MỚI: MENU CHỨC NĂNG XỊN SÒ (REACTION, EDIT, PIN)
+  // MENU CHỨC NĂNG XỊN SÒ (REACTION, EDIT, PIN)
   void _showMessageMenu(Message message, bool isMe) {
     if (message.isDeleted) return;
 
@@ -336,6 +409,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
 
     return Scaffold(
+      resizeToAvoidBottomInset: false, // Tự xử lý padding bằng viewInsets
       backgroundColor: const Color(0xFFFFF5F7),
       appBar: AppBar(
         backgroundColor: Colors.white, elevation: 1,
@@ -380,12 +454,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         error: (err, stack) => const Center(child: Text('Lỗi tải tin nhắn')),
         data: (messages) {
 
-          // 🚀 LỌC TÌM TIN NHẮN ĐANG GHIM
+          // Lọc tìm tin nhắn đang ghim
           final pinnedMessages = messages.where((m) => m.isPinned && !m.isDeleted).toList();
 
-          return Column(
-            children: [
-              // 🚀 THANH HIỂN THỊ TIN NHẮN GHIM
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            child: Column(
+              children: [
+              // LỌC TÌM TIN NHẮN ĐANG GHIM
               if (pinnedMessages.isNotEmpty)
                 GestureDetector(
                   onTap: () => _scrollToMessage(pinnedMessages.first.id), // Bấm vào nhảy tới chỗ ghim
@@ -466,6 +542,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             isSeen: widget.isGroup ? (message.readBy.length > 1) : (isMe && message.readBy.contains(widget.receiverId)),
                             showSeenStatus: isLastMessage && isMe, repliedMessage: repliedMsg,
                             onReplyTap: () { if (message.replyToId != null) _scrollToMessage(message.replyToId!); },
+                            onSeenTap: () {
+                              if (!widget.isGroup) return;
+                              final usersList = usersAsync.value ?? [];
+                              final readUsers = usersList.where((u) => message.readBy.contains(u['uid']) && u['uid'] != currentUserId).toList();
+                              
+                              showModalBottomSheet(
+                                context: context,
+                                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                                builder: (context) {
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text('Đã xem bởi', style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold)),
+                                        const Divider(),
+                                        if (readUsers.isEmpty)
+                                          Padding(padding: const EdgeInsets.all(20), child: Text('Chưa có ai xem', style: GoogleFonts.nunito(color: Colors.grey))),
+                                        ...readUsers.map((u) => ListTile(
+                                          leading: CircleAvatar(
+                                            backgroundImage: u['avatar'] != null && u['avatar'].isNotEmpty ? NetworkImage(u['avatar']) : null,
+                                            child: u['avatar'] == null || u['avatar'].isEmpty ? Text(u['name'][0]) : null,
+                                          ),
+                                          title: Text(u['name'], style: GoogleFonts.nunito(fontWeight: FontWeight.w600)),
+                                        )),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -474,7 +581,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
               _buildMessageInput(colorScheme),
-            ],
+              ],
+            ),
           );
         },
       ),
@@ -488,7 +596,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 🚀 HIỂN THỊ TRẠNG THÁI ĐANG TRẢ LỜI HOẶC CHỈNH SỬA
+            // HIỂN THỊ TRẠNG THÁI ĐANG TRẢ LỜI HOẶC CHỈNH SỬA
             if (_replyingTo != null || _editingMessage != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -527,7 +635,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  if (_editingMessage == null) // Nếu đang edit thì giấu nút gửi ảnh đi
+                  if (_editingMessage == null)
                     IconButton(
                       icon: _isUploadingImage ? const SizedBox(width:20,height:20,child:CircularProgressIndicator()) : Icon(Icons.image_rounded, color: colorScheme.primary),
                       onPressed: _isUploadingImage ? null : _pickAndUploadImage,
@@ -535,15 +643,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      onChanged: (text) {
+                        setState(() {});
+                      },
                       decoration: InputDecoration(
-                        hintText: 'Nhập tin nhắn...',
-                        filled: true, fillColor: Colors.grey.shade100,
+                        hintText: _isRecording ? 'Đang ghi âm...' : 'Nhập tin nhắn...',
+                        filled: true, fillColor: _isRecording ? Colors.red.shade50 : Colors.grey.shade100,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       ),
                     ),
                   ),
-                  IconButton(icon: Icon(_editingMessage != null ? Icons.check_circle_rounded : Icons.send_rounded, color: _editingMessage != null ? Colors.orange : colorScheme.primary), onPressed: _sendMessage),
+                  if (_messageController.text.trim().isNotEmpty || _editingMessage != null)
+                    IconButton(
+                      icon: Icon(
+                        _editingMessage != null ? Icons.check_circle_rounded : Icons.send_rounded,
+                        color: _editingMessage != null ? Colors.orange : colorScheme.primary,
+                      ),
+                      onPressed: _sendMessage,
+                    )
+                  else
+                    GestureDetector(
+                      onLongPress: _startRecording,
+                      onLongPressUp: _stopRecording,
+                      child: Container(
+                        margin: const EdgeInsets.only(left: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: _isRecording ? Colors.red : colorScheme.primary, shape: BoxShape.circle),
+                        child: Icon(Icons.mic, color: Colors.white, size: 24),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -564,10 +693,11 @@ class ChatBubble extends StatelessWidget {
   final bool showSeenStatus;
   final Message? repliedMessage;
   final VoidCallback? onReplyTap;
+  final VoidCallback? onSeenTap;
 
   const ChatBubble({
     super.key, required this.message, required this.isMe, required this.avatarUrl, required this.senderName,
-    required this.receiverName, required this.isSeen, required this.showSeenStatus, this.repliedMessage, this.onReplyTap,
+    required this.receiverName, required this.isSeen, required this.showSeenStatus, this.repliedMessage, this.onReplyTap, this.onSeenTap,
   });
 
   @override
@@ -589,7 +719,7 @@ class ChatBubble extends StatelessWidget {
       );
     }
 
-    // 🚀 Lọc danh sách Reaction để hiển thị (Nhóm các emoji giống nhau lại)
+    // Lọc danh sách Reaction để hiển thị (Nhóm các emoji giống nhau lại)
     Map<String, int> reactionCounts = {};
     for (var emoji in message.reactions.values) {
       reactionCounts[emoji] = (reactionCounts[emoji] ?? 0) + 1;
@@ -639,27 +769,29 @@ class ChatBubble extends StatelessWidget {
                     ),
                   ),
 
-                // 🚀 BỌC STACK ĐỂ ĐÍNH KÈM THẢ TIM XUỐNG DƯỚI GÓC
+                // BỌC STACK ĐỂ ĐÍNH KÈM THẢ TIM XUỐNG DƯỚI GÓC
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
                     Container(
-                      padding: message.type == MessageType.image ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      padding: message.type == MessageType.image || message.type == MessageType.audio ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
-                        color: message.type == MessageType.image ? Colors.transparent : (isMe ? colorScheme.primary : Colors.white),
+                        color: message.type == MessageType.image || message.type == MessageType.audio ? Colors.transparent : (isMe ? colorScheme.primary : Colors.white),
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(20), topRight: const Radius.circular(20),
                           bottomLeft: isMe ? const Radius.circular(20) : const Radius.circular(4),
                           bottomRight: isMe ? const Radius.circular(4) : const Radius.circular(20),
                         ),
-                        boxShadow: message.type == MessageType.image ? [] : [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
+                        boxShadow: message.type == MessageType.image || message.type == MessageType.audio ? [] : [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
                       ),
-                      child: message.type == MessageType.image
+                      child: message.type == MessageType.audio
+                          ? AudioBubble(audioUrl: message.mediaUrl ?? '', isMe: isMe)
+                          : message.type == MessageType.image
                           ? ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.network(message.mediaUrl ?? '', width: 220, fit: BoxFit.cover))
                           : Text(message.text, style: GoogleFonts.nunito(color: isMe ? Colors.white : Colors.black87, fontSize: 16)),
                     ),
 
-                    // 🚀 HIỂN THỊ CÁC REACTION
+                    // HIỂN THỊ CÁC REACTION
                     if (reactionCounts.isNotEmpty)
                       Positioned(
                         bottom: -10,
@@ -693,7 +825,7 @@ class ChatBubble extends StatelessWidget {
                     children: [
                       Text(timeString, style: GoogleFonts.nunito(fontSize: 10, color: Colors.grey.shade500)),
 
-                      // 🚀 HIỂN THỊ (đã chỉnh sửa)
+                      // HIỂN THỊ (đã chỉnh sửa)
                       if (message.isEdited) ...[
                         const Gap(4),
                         Text('(đã chỉnh sửa)', style: GoogleFonts.nunito(fontSize: 10, color: Colors.grey.shade400, fontStyle: FontStyle.italic)),
@@ -701,9 +833,17 @@ class ChatBubble extends StatelessWidget {
 
                       if (showSeenStatus) ...[
                         const Gap(6),
-                        Icon(isSeen ? Icons.done_all_rounded : Icons.check_circle_outline_rounded, size: 14, color: isSeen ? colorScheme.primary : Colors.grey.shade500),
-                        const Gap(2),
-                        Text(isSeen ? 'Đã xem' : 'Đã gửi', style: GoogleFonts.nunito(fontSize: 10, color: isSeen ? colorScheme.primary : Colors.grey.shade500)),
+                        GestureDetector(
+                          onTap: isSeen ? onSeenTap : null,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(isSeen ? Icons.done_all_rounded : Icons.check_circle_outline_rounded, size: 14, color: isSeen ? colorScheme.primary : Colors.grey.shade500),
+                              const Gap(2),
+                              Text(isSeen ? 'Đã xem' : 'Đã gửi', style: GoogleFonts.nunito(fontSize: 10, color: isSeen ? colorScheme.primary : Colors.grey.shade500, decoration: isSeen ? TextDecoration.underline : TextDecoration.none)),
+                            ],
+                          ),
+                        ),
                       ]
                     ],
                   ),

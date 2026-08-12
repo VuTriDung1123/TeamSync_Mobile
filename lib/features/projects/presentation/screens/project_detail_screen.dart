@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:fl_chart/fl_chart.dart';
 
 import '../../../auth/presentation/auth_controller.dart';
 import '../../data/models/project_model.dart';
@@ -10,6 +11,8 @@ import '../../data/repositories/task_repository.dart';
 import '../widgets/create_task_sheet.dart';
 import 'project_settings_screen.dart';
 import '../widgets/task_detail_sheet.dart';
+
+enum ViewType { kanban, calendar, dashboard }
 
 class ProjectDetailScreen extends ConsumerStatefulWidget {
   final ProjectModel project;
@@ -21,8 +24,7 @@ class ProjectDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
-  // 🚀 TÍNH NĂNG MỚI: Biến trạng thái để Quản lý Lọc và View
-  bool _isCalendarView = false; // Đang xem dạng Lịch hay Kanban?
+  ViewType _viewType = ViewType.kanban; // Đang xem dạng Lịch, Kanban hay Dashboard?
   TaskPriority? _filterPriority; // Bộ lọc độ ưu tiên (null = TẤT CẢ)
   DateTime _selectedDate = DateTime.now(); // Ngày đang chọn trên Lịch
 
@@ -72,7 +74,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white), onPressed: () => Navigator.pop(context)),
         title: Text(widget.project.name, style: GoogleFonts.nunito(color: Colors.white, fontWeight: FontWeight.bold)),
         actions: [
-          // 🚀 1. NÚT LỌC (FILTER) PRIORITY
+          // 1. NÚT LỌC (FILTER) PRIORITY
           PopupMenuButton<TaskPriority?>(
             icon: Icon(Icons.filter_list_rounded, color: _filterPriority == null ? Colors.white : Colors.amberAccent),
             tooltip: 'Lọc độ ưu tiên',
@@ -85,11 +87,16 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             ],
           ),
 
-          // 🚀 2. NÚT CHUYỂN ĐỔI KANBAN / CALENDAR
-          IconButton(
-            icon: Icon(_isCalendarView ? Icons.view_kanban_rounded : Icons.calendar_month_rounded, color: Colors.white),
-            tooltip: _isCalendarView ? 'Xem dạng Bảng Kanban' : 'Xem dạng Lịch',
-            onPressed: () => setState(() => _isCalendarView = !_isCalendarView),
+          // 2. NÚT CHUYỂN ĐỔI KANBAN / CALENDAR / DASHBOARD
+          PopupMenuButton<ViewType>(
+            icon: const Icon(Icons.view_quilt_rounded, color: Colors.white),
+            tooltip: 'Đổi góc nhìn',
+            onSelected: (val) => setState(() => _viewType = val),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: ViewType.kanban, child: Text('📋 Bảng Kanban')),
+              PopupMenuItem(value: ViewType.calendar, child: Text('📅 Lịch')),
+              PopupMenuItem(value: ViewType.dashboard, child: Text('📊 Thống kê (Dashboard)')),
+            ],
           ),
 
           // NÚT SETTING (Vẫn giữ nguyên)
@@ -104,10 +111,23 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         error: (e, st) => const Center(child: Text('Lỗi tải công việc')),
         data: (allTasks) {
 
-          // 🚀 ÁP DỤNG BỘ LỌC NẾU CÓ
+          // ÁP DỤNG BỘ LỌC NẾU CÓ
           var displayTasks = allTasks;
           if (_filterPriority != null) {
             displayTasks = displayTasks.where((t) => t.priority == _filterPriority).toList();
+          }
+
+          Widget activeView;
+          switch (_viewType) {
+            case ViewType.kanban:
+              activeView = _buildKanbanView(displayTasks);
+              break;
+            case ViewType.calendar:
+              activeView = _buildCalendarView(displayTasks, projectColor);
+              break;
+            case ViewType.dashboard:
+              activeView = _buildDashboardView(displayTasks);
+              break;
           }
 
           return Column(
@@ -131,12 +151,8 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 ),
               ),
 
-              // 🚀 RẼ NHÁNH GIAO DIỆN DỰA VÀO BIẾN _isCalendarView
-              Expanded(
-                child: _isCalendarView
-                    ? _buildCalendarView(displayTasks, projectColor) // 📅 GIAO DIỆN LỊCH
-                    : _buildKanbanView(displayTasks),                // 📋 GIAO DIỆN BẢNG
-              ),
+              // GIAO DIỆN HIỂN THỊ
+              Expanded(child: activeView),
             ],
           );
         },
@@ -273,6 +289,70 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   // ==========================================
+  // 📊 GIAO DIỆN THỐNG KÊ (DASHBOARD)
+  // ==========================================
+  Widget _buildDashboardView(List<TaskModel> tasks) {
+    if (tasks.isEmpty) {
+      return const Center(child: Text('Chưa có dữ liệu thống kê.'));
+    }
+
+    final int todo = tasks.where((t) => t.status == TaskStatus.todo).length;
+    final int inProgress = tasks.where((t) => t.status == TaskStatus.inProgress).length;
+    final int review = tasks.where((t) => t.status == TaskStatus.review).length;
+    final int done = tasks.where((t) => t.status == TaskStatus.done).length;
+
+    final List<PieChartSectionData> sections = [];
+    if (todo > 0) sections.add(PieChartSectionData(color: Colors.grey.shade400, value: todo.toDouble(), title: '$todo\nCần làm', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
+    if (inProgress > 0) sections.add(PieChartSectionData(color: Colors.blue.shade400, value: inProgress.toDouble(), title: '$inProgress\nĐang làm', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
+    if (review > 0) sections.add(PieChartSectionData(color: Colors.orange.shade400, value: review.toDouble(), title: '$review\nReview', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
+    if (done > 0) sections.add(PieChartSectionData(color: Colors.green.shade400, value: done.toDouble(), title: '$done\nXong', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        children: [
+          Text('Thống kê trạng thái Công việc', style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold)),
+          const Gap(20),
+          SizedBox(
+            height: 250,
+            child: PieChart(
+              PieChartData(
+                sectionsSpace: 2,
+                centerSpaceRadius: 40,
+                sections: sections,
+              ),
+            ),
+          ),
+          const Gap(20),
+          // Legend
+          Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            alignment: WrapAlignment.center,
+            children: [
+              _buildLegendItem('Cần làm', Colors.grey.shade400),
+              _buildLegendItem('Đang làm', Colors.blue.shade400),
+              _buildLegendItem('Review', Colors.orange.shade400),
+              _buildLegendItem('Hoàn thành', Colors.green.shade400),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendItem(String title, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 16, height: 16, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const Gap(8),
+        Text(title, style: GoogleFonts.nunito(fontSize: 14)),
+      ],
+    );
+  }
+
+  // ==========================================
   // 🏷️ GIAO DIỆN THẺ TASK (DÙNG CHUNG CHO CẢ 2 VIEW)
   // ==========================================
   Widget _buildTaskCard(TaskModel task, {bool isDragging = false}) {
@@ -307,7 +387,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                   child: Text(task.priority.name.toUpperCase(), style: GoogleFonts.nunito(fontSize: 10, fontWeight: FontWeight.bold, color: task.priority == TaskPriority.high ? Colors.red.shade700 : task.priority == TaskPriority.medium ? Colors.orange.shade700 : Colors.green.shade700)),
                 ),
                 // Hiển thị trạng thái (Dành riêng cho View Lịch để biết Task đang ở cột nào)
-                if (_isCalendarView)
+                if (_viewType == ViewType.calendar)
                   Text(_getColumnName(task.status), style: GoogleFonts.nunito(fontSize: 10, color: Colors.grey.shade500, fontWeight: FontWeight.bold)),
               ],
             ),

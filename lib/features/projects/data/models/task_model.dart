@@ -1,9 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum TaskStatus { todo, inProgress, review, done }
-enum TaskPriority { low, medium, high } // 🚀 MỚI: Mức độ ưu tiên
+enum TaskPriority { low, medium, high } // Mức độ ưu tiên
 
-// 🚀 MỚI: Model cho Checklist con (Ví dụ: Các bước nhỏ trong 1 Task)
+// Model cho Checklist con (Ví dụ: Các bước nhỏ trong 1 Task)
 class ChecklistItem {
   String id;
   String title;
@@ -30,12 +30,13 @@ class TaskModel {
   final String title;
   final String description;
   final TaskStatus status;
-  final TaskPriority priority; // 🚀 MỚI
+  final TaskPriority priority;
   final List<String> assigneeIds;
-  final List<String> tags; // 🚀 MỚI: Nhãn dán (Labels)
-  final List<ChecklistItem> checklist; // 🚀 MỚI: Checklist con
+  final List<String> tags; // Nhãn dán (Labels)
+  final List<ChecklistItem> checklist; // Checklist con
   final DateTime? deadline;
   final DateTime createdAt;
+  final DateTime updatedAt; // Đã thêm updatedAt theo đặc tả
   final String createdBy;
 
   TaskModel({
@@ -44,12 +45,13 @@ class TaskModel {
     required this.title,
     this.description = '',
     this.status = TaskStatus.todo,
-    this.priority = TaskPriority.medium, // Mặc định là Medium
+    this.priority = TaskPriority.medium,
     this.assigneeIds = const [],
     this.tags = const [],
     this.checklist = const [],
     this.deadline,
     required this.createdAt,
+    required this.updatedAt,
     required this.createdBy, String? assigneeId,
   });
 
@@ -74,6 +76,7 @@ class TaskModel {
           .toList() ?? [],
       deadline: (map['deadline'] as Timestamp?)?.toDate(),
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       createdBy: map['createdBy'] ?? '',
     );
   }
@@ -90,6 +93,7 @@ class TaskModel {
       'checklist': checklist.map((item) => item.toMap()).toList(),
       'deadline': deadline != null ? Timestamp.fromDate(deadline!) : null,
       'createdAt': createdAt,
+      'updatedAt': updatedAt,
       'createdBy': createdBy,
     };
   }

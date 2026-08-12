@@ -6,7 +6,7 @@ class ProjectModel {
   final String description;
   final String colorHex;
   final List<String> memberIds;
-  final Map<String, dynamic> roles; // 🚀 MỚI: Phân quyền {uid: 'owner', uid2: 'admin', uid3: 'member'}
+  final Map<String, dynamic> roles; // Phân quyền {uid: 'owner', uid2: 'admin', uid3: 'member'}
   final DateTime createdAt;
   final String createdBy;
 
