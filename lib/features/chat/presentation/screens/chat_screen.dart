@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart' as cloud_firestore;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -14,8 +15,10 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../features/auth/data/user_repository.dart';
 import '../../data/chat_repository.dart';
 import '../../domain/models/message_model.dart';
-import '../widgets/audio_bubble.dart';
+import 'create_group_sheet.dart';
 import 'chat_settings_screen.dart';
+import 'call_screen.dart';
+import '../widgets/audio_bubble.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
   final String receiverId;
@@ -408,6 +411,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     });
 
+    Map<String, dynamic>? otherUser;
+    if (!widget.isGroup) {
+      usersAsync.whenData((users) {
+        try {
+          otherUser = users.firstWhere((u) => u['uid'] == widget.receiverId);
+        } catch (_) {}
+      });
+    }
+
+    String statusText = '';
+    if (isReceiverTyping) {
+      statusText = 'Đang gõ...';
+    } else if (!widget.isGroup && otherUser != null) {
+      if (otherUser!['isOnline'] == true) {
+        statusText = 'Đang trực tuyến';
+      } else if (otherUser!['lastActive'] != null) {
+        final lastActive = (otherUser!['lastActive'] as cloud_firestore.Timestamp).toDate();
+        final diff = DateTime.now().difference(lastActive);
+        if (diff.inMinutes < 60) {
+          statusText = 'Hoạt động ${diff.inMinutes} phút trước';
+        } else if (diff.inHours < 24) {
+          statusText = 'Hoạt động ${diff.inHours} giờ trước';
+        } else {
+          statusText = 'Hoạt động ${diff.inDays} ngày trước';
+        }
+      }
+    }
+
     return Scaffold(
       resizeToAvoidBottomInset: false, // Tự xử lý padding bằng viewInsets
       backgroundColor: const Color(0xFFFFF5F7),
@@ -416,24 +447,55 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black87), onPressed: () => Navigator.pop(context)),
         title: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: colorScheme.primary.withOpacity(0.2),
-              backgroundImage: widget.receiverAvatar.isNotEmpty ? NetworkImage(widget.receiverAvatar) : null,
-              child: widget.receiverAvatar.isEmpty ? (widget.isGroup ? Icon(Icons.group, color: colorScheme.primary) : Text(widget.receiverName[0].toUpperCase())) : null,
+            Stack(
+              children: [
+                CircleAvatar(
+                  backgroundColor: colorScheme.primary.withOpacity(0.2),
+                  backgroundImage: widget.receiverAvatar.isNotEmpty ? NetworkImage(widget.receiverAvatar) : null,
+                  child: widget.receiverAvatar.isEmpty ? (widget.isGroup ? Icon(Icons.group, color: colorScheme.primary) : Text(widget.receiverName[0].toUpperCase())) : null,
+                ),
+                if (!widget.isGroup && otherUser?['isOnline'] == true)
+                  Positioned(
+                    right: 0, bottom: 0,
+                    child: Container(
+                      width: 12, height: 12,
+                      decoration: BoxDecoration(color: Colors.green, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                    ),
+                  ),
+              ],
             ),
             const Gap(12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.receiverName, style: GoogleFonts.nunito(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 18)),
-                if (isReceiverTyping) Text('Đang gõ...', style: GoogleFonts.nunito(color: colorScheme.primary, fontSize: 12, fontWeight: FontWeight.w600, fontStyle: FontStyle.italic)),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.receiverName, style: GoogleFonts.nunito(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  if (statusText.isNotEmpty) 
+                    Text(statusText, style: GoogleFonts.nunito(color: isReceiverTyping ? colorScheme.primary : Colors.grey.shade600, fontSize: 12, fontWeight: isReceiverTyping ? FontWeight.w600 : FontWeight.normal, fontStyle: isReceiverTyping ? FontStyle.italic : FontStyle.normal)),
+                ],
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.info_outline_rounded, color: Colors.black87, size: 28),
+            icon: const Icon(Icons.call_rounded, color: Colors.blue, size: 24),
+            onPressed: () {
+              Navigator.push(context, MaterialPageRoute(
+                builder: (context) => CallScreen(callID: combinedId, isVideoCall: false),
+              ));
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.videocam_rounded, color: Colors.green, size: 24),
+            onPressed: () {
+              Navigator.push(context, MaterialPageRoute(
+                builder: (context) => CallScreen(callID: combinedId, isVideoCall: true),
+              ));
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline_rounded, color: Colors.black87, size: 24),
             onPressed: () {
               Navigator.push(
                 context,

@@ -55,10 +55,15 @@ import '../../../projects/data/models/task_model.dart';
                   );
                 },
               ),
-              // Nút Tìm kiếm đồng đội
+              // Nút Tìm kiếm đồng đội (Cũ - Giữ lại hoặc thay thế? Thôi để thành icon Add Person)
               IconButton(
                 icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.black87),
                 onPressed: () => context.push('/search'),
+              ),
+              // Nút Tìm kiếm toàn cục (Global Search)
+              IconButton(
+                icon: const Icon(Icons.search_rounded, color: Colors.black87),
+                onPressed: () => context.push('/global-search'),
               ),
               // Nút Cài đặt hồ sơ
               IconButton(
@@ -120,7 +125,22 @@ import '../../../projects/data/models/task_model.dart';
 
       return projectsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Lỗi tải dự án: $err')),
+        error: (err, stack) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline_rounded, color: Colors.red, size: 48),
+              const Gap(16),
+              Text(
+                'Lỗi tải dự án.\nVui lòng kiểm tra Firebase Database Rules!',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.nunito(color: Colors.red.shade700, fontSize: 16),
+              ),
+              const Gap(8),
+              Text(err.toString(), style: const TextStyle(color: Colors.grey, fontSize: 10), textAlign: TextAlign.center),
+            ],
+          ),
+        ),
         data: (projects) {
           if (projects.isEmpty) {
             return Center(
@@ -234,6 +254,7 @@ import '../../../projects/data/models/task_model.dart';
                     String title = '';
                     String avatarUrl = '';
                     String targetId = '';
+                    Map<String, dynamic>? otherUser;
 
                     // 🚀 XỬ LÝ HIỂN THỊ CHUNG CHO NHÓM & 1-1
                     if (isGroup) {
@@ -244,9 +265,9 @@ import '../../../projects/data/models/task_model.dart';
                       List<dynamic> members = room['users'] ?? [];
                       String otherUid = members.firstWhere((id) => id != currentUserId, orElse: () => '');
                       targetId = otherUid;
-                      final otherUser = users.firstWhere((u) => u['uid'] == otherUid, orElse: () => <String, dynamic>{});
-                      title = otherUser['name'] ?? 'Ẩn danh';
-                      avatarUrl = otherUser['avatar'] ?? '';
+                      otherUser = users.firstWhere((u) => u['uid'] == otherUid, orElse: () => <String, dynamic>{});
+                      title = otherUser?['name'] ?? 'Ẩn danh';
+                      avatarUrl = otherUser?['avatar'] ?? '';
                     }
 
                     String lastMessage = room['lastMessage'] ?? 'Bắt đầu cuộc trò chuyện mới';
@@ -257,11 +278,29 @@ import '../../../projects/data/models/task_model.dart';
                       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        leading: CircleAvatar(
-                          radius: 26,
-                          backgroundColor: colorScheme.primary.withOpacity(0.2),
-                          backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-                          child: avatarUrl.isEmpty ? (isGroup ? Icon(Icons.group, color: colorScheme.primary) : Text(title.isNotEmpty ? title[0].toUpperCase() : '?')) : null,
+                        leading: Stack(
+                          children: [
+                            CircleAvatar(
+                              radius: 26,
+                              backgroundColor: colorScheme.primary.withOpacity(0.2),
+                              backgroundImage: avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
+                              child: avatarUrl.isEmpty ? (isGroup ? Icon(Icons.group, color: colorScheme.primary) : Text(title.isNotEmpty ? title[0].toUpperCase() : '?')) : null,
+                            ),
+                            if (!isGroup && otherUser != null && otherUser['isOnline'] == true)
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    color: Colors.green,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                         title: Text(title, style: GoogleFonts.nunito(fontWeight: isUnread ? FontWeight.w900 : FontWeight.bold, fontSize: 16, color: Colors.black87)),
                         subtitle: Text(lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -296,7 +335,20 @@ import '../../../projects/data/models/task_model.dart';
 
       return myTasksAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(child: Text('Lỗi: $err')),
+        error: (err, stack) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock_outline_rounded, color: Colors.red, size: 48),
+              const Gap(16),
+              Text(
+                'Lỗi truy cập dữ liệu.\nCó thể bạn chưa bật quyền Firestore!',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.nunito(color: Colors.red.shade700, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
         data: (tasks) {
           if (tasks.isEmpty) {
             return Center(

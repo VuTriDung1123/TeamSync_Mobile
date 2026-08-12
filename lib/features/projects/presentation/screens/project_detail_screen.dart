@@ -11,6 +11,7 @@ import '../../data/repositories/task_repository.dart';
 import '../widgets/create_task_sheet.dart';
 import 'project_settings_screen.dart';
 import '../widgets/task_detail_sheet.dart';
+import '../../../../core/utils/report_service.dart';
 
 enum ViewType { kanban, calendar, dashboard }
 
@@ -108,7 +109,20 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
       ),
       body: tasksAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, st) => const Center(child: Text('Lỗi tải công việc')),
+        error: (e, st) => Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.lock_outline_rounded, color: Colors.red, size: 48),
+              const Gap(16),
+              Text(
+                'Không có quyền truy cập dữ liệu.\nVui lòng kiểm tra Firebase Rules!',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.nunito(color: Colors.red.shade700, fontSize: 16),
+              ),
+            ],
+          ),
+        ),
         data: (allTasks) {
 
           // ÁP DỤNG BỘ LỌC NẾU CÓ
@@ -335,6 +349,24 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               _buildLegendItem('Review', Colors.orange.shade400),
               _buildLegendItem('Hoàn thành', Colors.green.shade400),
             ],
+          ),
+          const Gap(40),
+          // Nút xuất báo cáo PDF
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đang tạo báo cáo PDF...')));
+                await ReportService.generateProjectReport(widget.project, tasks);
+              },
+              icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.red),
+              label: Text('Xuất báo cáo PDF', style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.red)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                side: const BorderSide(color: Colors.red),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
           ),
         ],
       ),
