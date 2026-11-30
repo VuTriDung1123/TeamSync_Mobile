@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -37,23 +38,38 @@ class _CreateGroupSheetState extends ConsumerState<CreateGroupSheet> {
   Future<void> _createGroup() async {
     final groupName = _nameController.text.trim();
     if (groupName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập tên nhóm')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập tên nhóm')),
+      );
       return;
     }
     if (_selectedUserIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng chọn ít nhất 1 thành viên')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng chọn ít nhất 1 thành viên')),
+      );
       return;
     }
 
+    final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (currentUserId.isEmpty) return;
+
     setState(() => _isLoading = true);
     try {
-      await ref.read(chatRepositoryProvider).createGroupChat(groupName, _selectedUserIds);
+      await ref
+          .read(chatRepositoryProvider)
+          .createGroupChat(currentUserId, groupName, _selectedUserIds);
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã tạo nhóm thành công!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã tạo nhóm thành công!')),
+        );
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi tạo nhóm: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi tạo nhóm: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -67,36 +83,35 @@ class _CreateGroupSheetState extends ConsumerState<CreateGroupSheet> {
     return Container(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
-        left: 20, right: 20, top: 24,
+        left: 20,
+        right: 20,
+        top: 24,
       ),
-      // Set chiều cao tối đa bằng 80% màn hình
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Tạo nhóm Chat', style: GoogleFonts.nunito(fontSize: 22, fontWeight: FontWeight.bold)),
           const Gap(16),
-
-          // 1. Nhập tên nhóm
           TextField(
             controller: _nameController,
             decoration: InputDecoration(
               labelText: 'Tên nhóm',
-              hintText: 'VD: Hội chém gió SD-WAN',
+              hintText: 'VD: Hội chém gió dự án',
               prefixIcon: Icon(Icons.group_rounded, color: colorScheme.primary),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
             ),
           ),
           const Gap(16),
-
-          Text('Chọn thành viên:', style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.grey.shade700)),
+          Text(
+            'Chọn thành viên:',
+            style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: colorScheme.onSurfaceVariant),
+          ),
           const Gap(8),
-
-          // 2. Danh sách User để tích chọn
           Expanded(
             child: usersAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -108,25 +123,27 @@ class _CreateGroupSheetState extends ConsumerState<CreateGroupSheet> {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final user = users[index];
-                    final isSelected = _selectedUserIds.contains(user['uid']);
-                    final avatar = user['avatar'] ?? '';
-                    final name = user['name'] ?? 'Ẩn danh';
+                    final uid = (user['uid'] ?? '').toString();
+                    final isSelected = _selectedUserIds.contains(uid);
+                    final avatar = (user['avatar'] ?? '').toString();
+                    final name = (user['name'] ?? 'Ẩn danh').toString();
+                    final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
-                        backgroundColor: colorScheme.primary.withOpacity(0.2),
+                        backgroundColor: colorScheme.primary.withValues(alpha: 0.2),
                         backgroundImage: avatar.isNotEmpty ? NetworkImage(avatar) : null,
-                        child: avatar.isEmpty ? Text(name[0].toUpperCase()) : null,
+                        child: avatar.isEmpty ? Text(initial) : null,
                       ),
                       title: Text(name, style: GoogleFonts.nunito(fontWeight: FontWeight.bold)),
                       trailing: Checkbox(
                         value: isSelected,
                         activeColor: colorScheme.primary,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                        onChanged: (_) => _toggleUser(user['uid']),
+                        onChanged: (_) => _toggleUser(uid),
                       ),
-                      onTap: () => _toggleUser(user['uid']),
+                      onTap: () => _toggleUser(uid),
                     );
                   },
                 );
@@ -134,8 +151,6 @@ class _CreateGroupSheetState extends ConsumerState<CreateGroupSheet> {
             ),
           ),
           const Gap(16),
-
-          // 3. Nút Tạo Nhóm
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
@@ -143,12 +158,19 @@ class _CreateGroupSheetState extends ConsumerState<CreateGroupSheet> {
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 backgroundColor: colorScheme.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: colorScheme.onPrimary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
               child: _isLoading
-                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : Text('TẠO NHÓM (${_selectedUserIds.length})', style: GoogleFonts.nunito(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ? SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(color: colorScheme.onPrimary, strokeWidth: 2),
+                    )
+                  : Text(
+                      'TẠO NHÓM (${_selectedUserIds.length})',
+                      style: GoogleFonts.nunito(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
             ),
           ),
           const Gap(24),
