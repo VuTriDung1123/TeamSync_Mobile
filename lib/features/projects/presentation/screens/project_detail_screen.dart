@@ -1,17 +1,16 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:fl_chart/fl_chart.dart';
 
-import '../project_controller.dart';
+import '../../../../core/utils/report_service.dart';
 import '../../data/models/project_model.dart';
 import '../../data/models/task_model.dart';
 import '../../data/repositories/task_repository.dart';
+import '../project_controller.dart';
 import '../widgets/create_task_sheet.dart';
 import 'project_settings_screen.dart';
-import '../widgets/task_detail_sheet.dart';
-import '../../../../core/utils/report_service.dart';
 
 enum ViewType { kanban, calendar, dashboard }
 
@@ -25,9 +24,9 @@ class ProjectDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
-  ViewType _viewType = ViewType.kanban; // Đang xem dạng Lịch, Kanban hay Dashboard?
-  TaskPriority? _filterPriority; // Bộ lọc độ ưu tiên (null = TẤT CẢ)
-  DateTime _selectedDate = DateTime.now(); // Ngày đang chọn trên Lịch
+  ViewType _viewType = ViewType.kanban;
+  TaskPriority? _filterPriority;
+  DateTime _selectedDate = DateTime.now();
 
   final List<TaskStatus> _columns = [
     TaskStatus.todo,
@@ -38,25 +37,30 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
 
   String _getColumnName(TaskStatus status) {
     switch (status) {
-      case TaskStatus.todo: return 'CẦN LÀM';
-      case TaskStatus.inProgress: return 'ĐANG LÀM';
-      case TaskStatus.review: return 'ĐANG DUYỆT';
-      case TaskStatus.done: return 'HOÀN THÀNH';
+      case TaskStatus.todo:
+        return 'CẦN LÀM';
+      case TaskStatus.inProgress:
+        return 'ĐANG LÀM';
+      case TaskStatus.review:
+        return 'ĐANG DUYỆT';
+      case TaskStatus.done:
+        return 'HOÀN THÀNH';
     }
   }
 
   Color _getColumnColor(TaskStatus status) {
     switch (status) {
-      case TaskStatus.todo: return Colors.grey.shade300;
-      case TaskStatus.inProgress: return Colors.blue.shade200;
-      case TaskStatus.review: return Colors.orange.shade300;
-      case TaskStatus.done: return Colors.green.shade300;
+      case TaskStatus.todo:
+        return Colors.grey.shade400;
+      case TaskStatus.inProgress:
+        return Colors.blue.shade300;
+      case TaskStatus.review:
+        return Colors.orange.shade300;
+      case TaskStatus.done:
+        return Colors.green.shade400;
     }
   }
 
-  Color hexToColor(String hex) => Color(int.parse(hex.replaceFirst('#', '0xFF')));
-
-  // Hàm so sánh 2 ngày (bỏ qua giờ/phút/giây)
   bool isSameDay(DateTime? d1, DateTime? d2) {
     if (d1 == null || d2 == null) return false;
     return d1.year == d2.year && d1.month == d2.month && d1.day == d2.day;
@@ -64,31 +68,39 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final projectColor = hexToColor(widget.project.colorHex);
-    final tasksAsync = ref.watch(projectTasksProvider(widget.project.id));
+    final colorScheme = Theme.of(context).colorScheme;
+    final liveProject =
+        ref.watch(projectStreamProvider(widget.project.id)).valueOrNull ?? widget.project;
+    final projectColor = ProjectModel.parseColor(liveProject.colorHex);
+    final tasksAsync = ref.watch(projectTasksProvider(liveProject.id));
 
     return Scaffold(
-      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: projectColor,
         elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white), onPressed: () => Navigator.pop(context)),
-        title: Text(widget.project.name, style: GoogleFonts.nunito(color: Colors.white, fontWeight: FontWeight.bold)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          liveProject.name,
+          style: GoogleFonts.nunito(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         actions: [
-          // 1. NÚT LỌC (FILTER) PRIORITY
           PopupMenuButton<TaskPriority?>(
-            icon: Icon(Icons.filter_list_rounded, color: _filterPriority == null ? Colors.white : Colors.amberAccent),
+            icon: Icon(
+              Icons.filter_list_rounded,
+              color: _filterPriority == null ? Colors.white : Colors.amberAccent,
+            ),
             tooltip: 'Lọc độ ưu tiên',
             onSelected: (val) => setState(() => _filterPriority = val),
-            itemBuilder: (context) => [
-              const PopupMenuItem(value: null, child: Text('Hiển thị tất cả')),
-              const PopupMenuItem(value: TaskPriority.high, child: Text('🔴 Quan trọng cao')),
-              const PopupMenuItem(value: TaskPriority.medium, child: Text('🟠 Bình thường')),
-              const PopupMenuItem(value: TaskPriority.low, child: Text('🟢 Ưu tiên thấp')),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: null, child: Text('Hiển thị tất cả')),
+              PopupMenuItem(value: TaskPriority.high, child: Text('🔴 Quan trọng cao')),
+              PopupMenuItem(value: TaskPriority.medium, child: Text('🟠 Bình thường')),
+              PopupMenuItem(value: TaskPriority.low, child: Text('🟢 Ưu tiên thấp')),
             ],
           ),
-
-          // 2. NÚT CHUYỂN ĐỔI KANBAN / CALENDAR / DASHBOARD
           PopupMenuButton<ViewType>(
             icon: const Icon(Icons.view_quilt_rounded, color: Colors.white),
             tooltip: 'Đổi góc nhìn',
@@ -99,11 +111,14 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
               PopupMenuItem(value: ViewType.dashboard, child: Text('📊 Thống kê (Dashboard)')),
             ],
           ),
-
-          // NÚT SETTING (Vẫn giữ nguyên)
           IconButton(
             icon: const Icon(Icons.settings, color: Colors.white),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => ProjectSettingsScreen(project: widget.project))),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ProjectSettingsScreen(project: liveProject),
+              ),
+            ),
           ),
         ],
       ),
@@ -124,8 +139,6 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           ),
         ),
         data: (allTasks) {
-
-          // ÁP DỤNG BỘ LỌC NẾU CÓ
           var displayTasks = allTasks;
           if (_filterPriority != null) {
             displayTasks = displayTasks.where((t) => t.priority == _filterPriority).toList();
@@ -134,38 +147,51 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
           Widget activeView;
           switch (_viewType) {
             case ViewType.kanban:
-              activeView = _buildKanbanView(displayTasks);
+              activeView = _buildKanbanView(displayTasks, liveProject);
               break;
             case ViewType.calendar:
-              activeView = _buildCalendarView(displayTasks, projectColor);
+              activeView = _buildCalendarView(displayTasks, projectColor, liveProject);
               break;
             case ViewType.dashboard:
-              activeView = _buildDashboardView(displayTasks);
+              activeView = _buildDashboardView(displayTasks, liveProject);
               break;
           }
 
           return Column(
             children: [
-              // Thanh chứa Header thông tin chung
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(color: projectColor.withOpacity(0.1), border: Border(bottom: BorderSide(color: projectColor.withOpacity(0.3)))),
+                decoration: BoxDecoration(
+                  color: projectColor.withValues(alpha: 0.12),
+                  border: Border(bottom: BorderSide(color: projectColor.withValues(alpha: 0.3))),
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('${displayTasks.length} Công việc ${_filterPriority != null ? "(Đã lọc)" : ""}',
-                        style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.black87)),
+                    Text(
+                      '${displayTasks.length} Công việc ${_filterPriority != null ? "(Đã lọc)" : ""}',
+                      style: GoogleFonts.nunito(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
                     ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: projectColor, foregroundColor: Colors.white, elevation: 0),
-                      onPressed: () => showModalBottomSheet(context: context, isScrollControlled: true, builder: (context) => CreateTaskSheet(project: widget.project)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: projectColor,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                      ),
+                      onPressed: () => showModalBottomSheet(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (context) => CreateTaskSheet(project: liveProject),
+                      ),
                       icon: const Icon(Icons.add_task_rounded, size: 18),
                       label: Text('Thêm Task', style: GoogleFonts.nunito(fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),
               ),
-
-              // GIAO DIỆN HIỂN THỊ
               Expanded(child: activeView),
             ],
           );
@@ -175,9 +201,10 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   // ==========================================
-  // 📋 GIAO DIỆN BẢNG KÉO THẢ (KANBAN VIEW)
+  // GIAO DIỆN BẢNG KÉO THẢ (KANBAN VIEW)
   // ==========================================
-  Widget _buildKanbanView(List<TaskModel> displayTasks) {
+  Widget _buildKanbanView(List<TaskModel> displayTasks, ProjectModel liveProject) {
+    final colorScheme = Theme.of(context).colorScheme;
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.all(16),
@@ -189,21 +216,40 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
         return Container(
           width: 280,
           margin: const EdgeInsets.only(right: 16),
-          decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: colorScheme.outlineVariant),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(color: _getColumnColor(status).withOpacity(0.3), borderRadius: const BorderRadius.vertical(top: Radius.circular(16))),
+                decoration: BoxDecoration(
+                  color: _getColumnColor(status).withValues(alpha: 0.28),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(_getColumnName(status), style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.black87)),
+                    Text(
+                      _getColumnName(status),
+                      style: GoogleFonts.nunito(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                      child: Text('${columnTasks.length}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${columnTasks.length}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -216,7 +262,9 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                   },
                   builder: (context, candidateData, rejectedData) {
                     return Container(
-                      color: candidateData.isNotEmpty ? _getColumnColor(status).withOpacity(0.1) : Colors.transparent,
+                      color: candidateData.isNotEmpty
+                          ? _getColumnColor(status).withValues(alpha: 0.12)
+                          : Colors.transparent,
                       child: ListView.builder(
                         padding: const EdgeInsets.all(12),
                         itemCount: columnTasks.length,
@@ -224,9 +272,19 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                           final task = columnTasks[taskIndex];
                           return LongPressDraggable<TaskModel>(
                             data: task,
-                            feedback: Material(elevation: 8, borderRadius: BorderRadius.circular(12), child: SizedBox(width: 260, child: _buildTaskCard(task, isDragging: true))),
-                            childWhenDragging: Opacity(opacity: 0.3, child: _buildTaskCard(task)),
-                            child: _buildTaskCard(task),
+                            feedback: Material(
+                              elevation: 8,
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(
+                                width: 260,
+                                child: _buildTaskCard(task, liveProject, isDragging: true),
+                              ),
+                            ),
+                            childWhenDragging: Opacity(
+                              opacity: 0.3,
+                              child: _buildTaskCard(task, liveProject),
+                            ),
+                            child: _buildTaskCard(task, liveProject),
                           );
                         },
                       ),
@@ -242,56 +300,67 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   // ==========================================
-  // 📅 GIAO DIỆN LỊCH (CALENDAR VIEW)
+  // GIAO DIỆN LỊCH (CALENDAR VIEW)
   // ==========================================
-  Widget _buildCalendarView(List<TaskModel> displayTasks, Color projectColor) {
-    // Tìm các task có deadline trùng với ngày đang chọn
-    final tasksOnSelectedDate = displayTasks.where((t) => isSameDay(t.deadline, _selectedDate)).toList();
+  Widget _buildCalendarView(
+    List<TaskModel> displayTasks,
+    Color projectColor,
+    ProjectModel liveProject,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tasksOnSelectedDate =
+        displayTasks.where((t) => isSameDay(t.deadline, _selectedDate)).toList();
 
     return Column(
       children: [
-        // 1. Widget Lịch mặc định của Flutter
         Card(
           margin: const EdgeInsets.all(16),
           elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade200)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colorScheme.outlineVariant),
+          ),
           child: Theme(
             data: Theme.of(context).copyWith(
-              colorScheme: ColorScheme.light(primary: projectColor),
+              colorScheme: colorScheme.copyWith(primary: projectColor),
             ),
             child: CalendarDatePicker(
               initialDate: _selectedDate,
               firstDate: DateTime(2020),
               lastDate: DateTime(2030),
-              onDateChanged: (newDate) {
-                setState(() => _selectedDate = newDate);
-              },
+              onDateChanged: (newDate) => setState(() => _selectedDate = newDate),
             ),
           ),
         ),
-
-        // 2. Danh sách Task của ngày hôm đó
         Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Công việc tới hạn ngày ${_selectedDate.day}/${_selectedDate.month}', style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(
+                  'Công việc tới hạn ngày ${_selectedDate.day}/${_selectedDate.month}',
+                  style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
                 const Gap(12),
                 if (tasksOnSelectedDate.isEmpty)
                   Expanded(
                     child: Center(
-                      child: Text('Không có công việc nào tới hạn vào ngày này 🏖️', style: GoogleFonts.nunito(color: Colors.grey, fontSize: 16)),
+                      child: Text(
+                        'Không có công việc nào tới hạn vào ngày này 🏖️',
+                        style: GoogleFonts.nunito(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: 16,
+                        ),
+                      ),
                     ),
                   )
                 else
                   Expanded(
                     child: ListView.builder(
                       itemCount: tasksOnSelectedDate.length,
-                      itemBuilder: (context, index) {
-                        return _buildTaskCard(tasksOnSelectedDate[index]); // Tái sử dụng giao diện thẻ Kanban
-                      },
+                      itemBuilder: (context, index) =>
+                          _buildTaskCard(tasksOnSelectedDate[index], liveProject),
                     ),
                   ),
               ],
@@ -303,9 +372,9 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   // ==========================================
-  // 📊 GIAO DIỆN THỐNG KÊ (DASHBOARD)
+  // GIAO DIỆN THỐNG KÊ (DASHBOARD)
   // ==========================================
-  Widget _buildDashboardView(List<TaskModel> tasks) {
+  Widget _buildDashboardView(List<TaskModel> tasks, ProjectModel liveProject) {
     if (tasks.isEmpty) {
       return const Center(child: Text('Chưa có dữ liệu thống kê.'));
     }
@@ -316,16 +385,59 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     final int done = tasks.where((t) => t.status == TaskStatus.done).length;
 
     final List<PieChartSectionData> sections = [];
-    if (todo > 0) sections.add(PieChartSectionData(color: Colors.grey.shade400, value: todo.toDouble(), title: '$todo\nCần làm', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
-    if (inProgress > 0) sections.add(PieChartSectionData(color: Colors.blue.shade400, value: inProgress.toDouble(), title: '$inProgress\nĐang làm', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
-    if (review > 0) sections.add(PieChartSectionData(color: Colors.orange.shade400, value: review.toDouble(), title: '$review\nReview', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
-    if (done > 0) sections.add(PieChartSectionData(color: Colors.green.shade400, value: done.toDouble(), title: '$done\nXong', radius: 80, titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)));
+    if (todo > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.grey.shade400,
+          value: todo.toDouble(),
+          title: '$todo\nCần làm',
+          radius: 80,
+          titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      );
+    }
+    if (inProgress > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.blue.shade400,
+          value: inProgress.toDouble(),
+          title: '$inProgress\nĐang làm',
+          radius: 80,
+          titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      );
+    }
+    if (review > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.orange.shade400,
+          value: review.toDouble(),
+          title: '$review\nReview',
+          radius: 80,
+          titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      );
+    }
+    if (done > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.green.shade400,
+          value: done.toDouble(),
+          title: '$done\nXong',
+          radius: 80,
+          titleStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
         children: [
-          Text('Thống kê trạng thái Công việc', style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(
+            'Thống kê trạng thái Công việc',
+            style: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           const Gap(20),
           SizedBox(
             height: 250,
@@ -338,7 +450,6 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             ),
           ),
           const Gap(20),
-          // Legend
           Wrap(
             spacing: 16,
             runSpacing: 16,
@@ -351,16 +462,27 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             ],
           ),
           const Gap(40),
-          // Nút xuất báo cáo PDF
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () async {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đang tạo báo cáo PDF...')));
-                await ReportService.generateProjectReport(widget.project, tasks);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Đang tạo báo cáo PDF...')),
+                );
+                try {
+                  await ReportService.generateProjectReport(liveProject, tasks);
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Lỗi xuất báo cáo PDF: $e')),
+                  );
+                }
               },
               icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.red),
-              label: Text('Xuất báo cáo PDF', style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.red)),
+              label: Text(
+                'Xuất báo cáo PDF',
+                style: GoogleFonts.nunito(fontWeight: FontWeight.bold, color: Colors.red),
+              ),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 side: const BorderSide(color: Colors.red),
@@ -385,24 +507,36 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   }
 
   // ==========================================
-  // 🏷️ GIAO DIỆN THẺ TASK (DÙNG CHUNG CHO CẢ 2 VIEW)
+  // GIAO DIỆN THẺ TASK
   // ==========================================
-  Widget _buildTaskCard(TaskModel task, {bool isDragging = false}) {
+  Widget _buildTaskCard(TaskModel task, ProjectModel liveProject, {bool isDragging = false}) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final doneChecklist = task.checklist.where((i) => i.isDone).length;
+
     return GestureDetector(
       onTap: () {
         showModalBottomSheet(
           context: context,
           isScrollControlled: true,
-          builder: (context) => CreateTaskSheet(project: widget.project, taskId: task.id),
+          builder: (context) => CreateTaskSheet(project: liveProject, taskId: task.id),
         );
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
-          boxShadow: isDragging ? [const BoxShadow(color: Colors.black26, blurRadius: 10)] : [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4, offset: const Offset(0, 2))],
+          color: colorScheme.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colorScheme.outlineVariant),
+          boxShadow: isDragging
+              ? const [BoxShadow(color: Colors.black26, blurRadius: 10)]
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -413,29 +547,73 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: task.priority == TaskPriority.high ? Colors.red.shade100 : task.priority == TaskPriority.medium ? Colors.orange.shade100 : Colors.green.shade100,
+                    color: task.priority == TaskPriority.high
+                        ? Colors.red.withValues(alpha: 0.15)
+                        : task.priority == TaskPriority.medium
+                            ? Colors.orange.withValues(alpha: 0.15)
+                            : Colors.green.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: Text(task.priority.name.toUpperCase(), style: GoogleFonts.nunito(fontSize: 10, fontWeight: FontWeight.bold, color: task.priority == TaskPriority.high ? Colors.red.shade700 : task.priority == TaskPriority.medium ? Colors.orange.shade700 : Colors.green.shade700)),
+                  child: Text(
+                    task.priority.name.toUpperCase(),
+                    style: GoogleFonts.nunito(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: task.priority == TaskPriority.high
+                          ? Colors.red.shade700
+                          : task.priority == TaskPriority.medium
+                              ? Colors.orange.shade700
+                              : Colors.green.shade700,
+                    ),
+                  ),
                 ),
-                // Hiển thị trạng thái (Dành riêng cho View Lịch để biết Task đang ở cột nào)
                 if (_viewType == ViewType.calendar)
-                  Text(_getColumnName(task.status), style: GoogleFonts.nunito(fontSize: 10, color: Colors.grey.shade500, fontWeight: FontWeight.bold)),
+                  Text(
+                    _getColumnName(task.status),
+                    style: GoogleFonts.nunito(
+                      fontSize: 10,
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
               ],
             ),
-
             if (task.tags.isNotEmpty) ...[
               const Gap(8),
               Wrap(
-                spacing: 4, runSpacing: 4,
-                children: task.tags.map((tag) => Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)), child: Text(tag, style: GoogleFonts.nunito(fontSize: 10, color: Colors.blue.shade700, fontWeight: FontWeight.bold)))).toList(),
+                spacing: 4,
+                runSpacing: 4,
+                children: task.tags
+                    .map(
+                      (tag) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          tag,
+                          style: GoogleFonts.nunito(
+                            fontSize: 10,
+                            color: Colors.blue.shade700,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
               ),
             ],
             const Gap(8),
             Text(task.title, style: GoogleFonts.nunito(fontWeight: FontWeight.bold, fontSize: 16)),
             if (task.description.isNotEmpty) ...[
               const Gap(4),
-              Text(task.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: GoogleFonts.nunito(color: Colors.grey.shade600, fontSize: 13)),
+              Text(
+                task.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.nunito(color: colorScheme.onSurfaceVariant, fontSize: 13),
+              ),
             ],
             const Gap(12),
             Row(
@@ -444,16 +622,52 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 if (task.checklist.isNotEmpty)
                   Row(
                     children: [
-                      Icon(Icons.check_box_outlined, size: 14, color: Colors.grey.shade600),
+                      Icon(
+                        Icons.check_box_outlined,
+                        size: 14,
+                        color: doneChecklist == task.checklist.length
+                            ? Colors.green
+                            : colorScheme.onSurfaceVariant,
+                      ),
                       const Gap(4),
-                      Text('${task.checklist.where((i) => i.isDone).length}/${task.checklist.length}', style: GoogleFonts.nunito(color: Colors.grey.shade600, fontSize: 12)),
+                      Text(
+                        '$doneChecklist/${task.checklist.length}',
+                        style: GoogleFonts.nunito(
+                          color: doneChecklist == task.checklist.length
+                              ? Colors.green
+                              : colorScheme.onSurfaceVariant,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   )
-                else const SizedBox(),
+                else
+                  const SizedBox.shrink(),
                 if (task.assigneeIds.isNotEmpty)
-                  CircleAvatar(radius: 12, backgroundColor: Colors.blue.shade100, child: const Icon(Icons.person, size: 14, color: Colors.blue)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 12,
+                        backgroundColor: colorScheme.primary.withValues(alpha: 0.18),
+                        child: Icon(Icons.person, size: 14, color: colorScheme.primary),
+                      ),
+                      if (task.assigneeIds.length > 1) ...[
+                        const Gap(4),
+                        Text(
+                          '+${task.assigneeIds.length - 1}',
+                          style: GoogleFonts.nunito(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
               ],
-            )
+            ),
           ],
         ),
       ),

@@ -2,8 +2,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../projects/data/models/task_model.dart';
 import '../../chat/domain/models/message_model.dart';
+import '../../projects/data/models/task_model.dart';
+
+class MessageSearchResult {
+  final Message message;
+  final String roomId;
+  final bool isGroup;
+  final String targetId;
+  final String roomTitle;
+  final String roomAvatar;
+
+  const MessageSearchResult({
+    required this.message,
+    required this.roomId,
+    required this.isGroup,
+    required this.targetId,
+    required this.roomTitle,
+    required this.roomAvatar,
+  });
+}
 
 final searchRepositoryProvider = Provider((ref) => SearchRepository());
 
@@ -13,68 +31,111 @@ class SearchRepository {
 
   Future<List<TaskModel>> searchTasks(String query) async {
     final user = _auth.currentUser;
-    if (user == null || query.trim().isEmpty) return [];
+    final trimmed = query.trim().toLowerCase();
+    if (user == null || trimmed.isEmpty) return [];
 
-    // Tìm kiếm trong các dự án mà người dùng tham gia
-    final projectsSnapshot = await _firestore.collection('projects')
+    final projectsSnapshot = await _firestore
+        .collection('projects')
         .where('memberIds', arrayContains: user.uid)
         .get();
-        
-    List<TaskModel> allTasks = [];
-    
-    for (var project in projectsSnapshot.docs) {
-      final tasksSnapshot = await _firestore.collection('tasks')
+
+    final List<TaskModel> allTasks = [];
+
+    for (final project in projectsSnapshot.docs) {
+      final tasksSnapshot = await _firestore
+          .collection('tasks')
           .where('projectId', isEqualTo: project.id)
+          .limit(100)
           .get();
-          
-      for (var doc in tasksSnapshot.docs) {
+
+      for (final doc in tasksSnapshot.docs) {
         final task = TaskModel.fromMap(doc.data(), doc.id);
-        // Lọc text thủ công vì Firestore không hỗ trợ full-text search
-        if (task.title.toLowerCase().contains(query.toLowerCase()) || 
-            task.description.toLowerCase().contains(query.toLowerCase())) {
+        if (task.title.toLowerCase().contains(trimmed) ||
+            task.description.toLowerCase().contains(trimmed)) {
           allTasks.add(task);
         }
       }
     }
-    
+
     return allTasks;
   }
 
-  Future<List<Message>> searchMessages(String query) async {
+  Future<List<MessageSearchResult>> searchMessages(String query) async {
     final user = _auth.currentUser;
-    if (user == null || query.trim().isEmpty) return [];
+    final trimmed = query.trim().toLowerCase();
+    if (user == null || trimmed.isEmpty) return [];
 
-    final chatRoomsSnapshot = await _firestore.collection('chat_rooms')
+    final chatRoomsSnapshot = await _firestore
+        .collection('chat_rooms')
         .where('users', arrayContains: user.uid)
         .get();
 
-    List<Message> allMessages = [];
+    final usersSnapshot = await _firestore.collection('users').get();
+    final Map<String, Map<String, dynamic>> usersById = {
+      for (final doc in usersSnapshot.docs) doc.id: doc.data(),
+    };
 
-    for (var room in chatRoomsSnapshot.docs) {
-      final messagesSnapshot = await _firestore.collection('chat_rooms')
+    final List<MessageSearchResult> results = [];
+
+    for (final room in chatRoomsSnapshot.docs) {
+      final roomData = room.data();
+      final isGroup = roomData['isGroup'] == true;
+
+      String targetId;
+      String roomTitle;
+      String roomAvatar;
+
+      if (isGroup) {
+        targetId = (roomData['roomId'] ?? room.id).toString();
+        roomTitle = (roomData['groupName'] ?? 'Nhóm').toString();
+        roomAvatar = (roomData['groupAvatar'] ?? '').toString();
+      } else {
+        final members = List<String>.from(roomData['users'] ?? []);
+        targetId = members.firstWhere((id) => id != user.uid, orElse: () => '');
+        final other = usersById[targetId] ?? const {};
+        roomTitle = (other['name'] ?? 'Người dùng').toString();
+        roomAvatar = (other['avatar'] ?? '').toString();
+      }
+
+      // Giới hạn 50 tin nhắn gần nhất mỗi phòng để đảm bảo hiệu năng NFR
+      final messagesSnapshot = await _firestore
+          .collection('chat_rooms')
           .doc(room.id)
           .collection('messages')
-          .where('type', isEqualTo: 'text')
+          .orderBy('createdAt', descending: true)
+          .limit(50)
           .get();
-          
-      for (var doc in messagesSnapshot.docs) {
+
+      for (final doc in messagesSnapshot.docs) {
         final msg = Message.fromMap(doc.data(), doc.id);
-        if (msg.text.toLowerCase().contains(query.toLowerCase())) {
-          allMessages.add(msg);
+        if (msg.type == MessageType.text &&
+            !msg.isDeleted &&
+            msg.text.toLowerCase().contains(trimmed)) {
+          results.add(
+            MessageSearchResult(
+              message: msg,
+              roomId: room.id,
+              isGroup: isGroup,
+              targetId: targetId,
+              roomTitle: roomTitle,
+              roomAvatar: roomAvatar,
+            ),
+          );
         }
       }
     }
-    
-    // Sort by created at
-    allMessages.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return allMessages;
+
+    results.sort((a, b) => b.message.createdAt.compareTo(a.message.createdAt));
+    return results;
   }
 }
 
-final globalSearchTasksProvider = FutureProvider.family<List<TaskModel>, String>((ref, query) {
+final globalSearchTasksProvider =
+    FutureProvider.autoDispose.family<List<TaskModel>, String>((ref, query) {
   return ref.read(searchRepositoryProvider).searchTasks(query);
 });
 
-final globalSearchMessagesProvider = FutureProvider.family<List<Message>, String>((ref, query) {
+final globalSearchMessagesProvider =
+    FutureProvider.autoDispose.family<List<MessageSearchResult>, String>((ref, query) {
   return ref.read(searchRepositoryProvider).searchMessages(query);
 });

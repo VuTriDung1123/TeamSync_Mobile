@@ -1,9 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum TaskStatus { todo, inProgress, review, done }
-enum TaskPriority { low, medium, high } // Mức độ ưu tiên
+enum TaskPriority { low, medium, high }
 
-// Model cho Checklist con (Ví dụ: Các bước nhỏ trong 1 Task)
 class ChecklistItem {
   String id;
   String title;
@@ -11,11 +10,13 @@ class ChecklistItem {
 
   ChecklistItem({required this.id, required this.title, this.isDone = false});
 
+  ChecklistItem copy() => ChecklistItem(id: id, title: title, isDone: isDone);
+
   factory ChecklistItem.fromMap(Map<String, dynamic> map) {
     return ChecklistItem(
-      id: map['id'] ?? '',
-      title: map['title'] ?? '',
-      isDone: map['isDone'] ?? false,
+      id: (map['id'] ?? '').toString(),
+      title: (map['title'] ?? '').toString(),
+      isDone: map['isDone'] == true,
     );
   }
 
@@ -32,11 +33,11 @@ class TaskModel {
   final TaskStatus status;
   final TaskPriority priority;
   final List<String> assigneeIds;
-  final List<String> tags; // Nhãn dán (Labels)
-  final List<ChecklistItem> checklist; // Checklist con
+  final List<String> tags;
+  final List<ChecklistItem> checklist;
   final DateTime? deadline;
   final DateTime createdAt;
-  final DateTime updatedAt; // Đã thêm updatedAt theo đặc tả
+  final DateTime updatedAt;
   final String createdBy;
 
   TaskModel({
@@ -52,32 +53,33 @@ class TaskModel {
     this.deadline,
     required this.createdAt,
     required this.updatedAt,
-    required this.createdBy, String? assigneeId,
+    required this.createdBy,
   });
 
   factory TaskModel.fromMap(Map<String, dynamic> map, String id) {
     return TaskModel(
       id: id,
-      projectId: map['projectId'] ?? '',
-      title: map['title'] ?? '',
-      description: map['description'] ?? '',
+      projectId: (map['projectId'] ?? '').toString(),
+      title: (map['title'] ?? '').toString(),
+      description: (map['description'] ?? '').toString(),
       status: TaskStatus.values.firstWhere(
-            (e) => e.name == (map['status'] ?? 'todo'),
+        (e) => e.name == (map['status'] ?? 'todo'),
         orElse: () => TaskStatus.todo,
       ),
       priority: TaskPriority.values.firstWhere(
-            (e) => e.name == (map['priority'] ?? 'medium'),
+        (e) => e.name == (map['priority'] ?? 'medium'),
         orElse: () => TaskPriority.medium,
       ),
       assigneeIds: List<String>.from(map['assigneeIds'] ?? []),
       tags: List<String>.from(map['tags'] ?? []),
       checklist: (map['checklist'] as List<dynamic>?)
-          ?.map((item) => ChecklistItem.fromMap(Map<String, dynamic>.from(item)))
-          .toList() ?? [],
+              ?.map((item) => ChecklistItem.fromMap(Map<String, dynamic>.from(item)))
+              .toList() ??
+          [],
       deadline: (map['deadline'] as Timestamp?)?.toDate(),
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (map['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      createdBy: map['createdBy'] ?? '',
+      createdBy: (map['createdBy'] ?? '').toString(),
     );
   }
 
@@ -92,8 +94,8 @@ class TaskModel {
       'tags': tags,
       'checklist': checklist.map((item) => item.toMap()).toList(),
       'deadline': deadline != null ? Timestamp.fromDate(deadline!) : null,
-      'createdAt': createdAt,
-      'updatedAt': updatedAt,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'updatedAt': Timestamp.fromDate(updatedAt),
       'createdBy': createdBy,
     };
   }
