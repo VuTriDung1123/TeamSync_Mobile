@@ -1,61 +1,82 @@
-# 🌸 TeamSync - Digital Workspace
-
 <div align="center">
-  <!-- Thêm ảnh logo hoặc banner chính của dự án vào đây -->
-  <img src="assets/images/banner_placeholder.png" alt="TeamSync Banner" width="100%" />
+
+# 🌸 TeamSync Mobile
+
+**Không gian làm việc số đa nền tảng — Kết hợp Trò chuyện Thời gian thực (OTT Chat) & Quản lý Công việc (Agile/Kanban)**
+
+[![Flutter](https://img.shields.io/badge/Flutter-3.10+-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.10+-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Riverpod](https://img.shields.io/badge/State-Riverpod-00B4AB)](https://riverpod.dev)
+[![Firebase](https://img.shields.io/badge/Backend-Firebase-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
+[![Cloudinary](https://img.shields.io/badge/Media-Cloudinary-3448C5?logo=cloudinary&logoColor=white)](https://cloudinary.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-pink.svg)](#giấy-phép)
+
 </div>
 
-<br/>
+---
 
-**TeamSync** là một ứng dụng di động đa nền tảng (Cross-platform Mobile App) cung cấp giải pháp không gian làm việc số (Digital Workspace). Ứng dụng tích hợp sâu hai mảng cốt lõi: **Giao tiếp thời gian thực (Realtime Chat)** và **Quản lý luồng công việc (Task Management)**.
+## 📖 Tổng quan dự án
 
-> ⚠️ **Lưu ý quan trọng**: Đây là một **Dự án Cá nhân** được xây dựng với mục đích học tập và phát triển kỹ năng (Personal/Portfolio Project). Nếu bạn muốn clone hoặc tải mã nguồn về chạy thử, vui lòng tự cấu hình Firebase và các API Key bên thứ 3 (như ZegoCloud) của riêng bạn.
+**TeamSync** là ứng dụng di động đa nền tảng được xây dựng bằng **Flutter** theo phong cách thiết kế **Sakura** hiện đại (tone nền `#FFF5F7` kết hợp font **Nunito** và hỗ trợ đầy đủ **Dark Mode**). Ứng dụng giải quyết trọn vẹn hai nhu cầu cốt lõi của làm việc nhóm trong cùng một không gian duy nhất:
+
+- **Giao tiếp thời gian thực (Realtime Chat):** Nhắn tin cá nhân 1-1, trò chuyện nhóm, tin nhắn thoại, gọi thoại/video và các tương tác chuẩn OTT.
+- **Quản lý công việc (Task Management):** Không gian dự án phân quyền RBAC, bảng Kanban kéo thả 4 cột, lịch biểu Deadline, biểu đồ thống kê và xuất báo cáo PDF.
+
+> ⚠️ **Lưu ý:** Đây là dự án cá nhân phục vụ học tập và xây dựng Portfolio. Các file chứa khóa bảo mật (`.env`, `google-services.json`, `GoogleService-Info.plist`, `firebase_options.dart`) không được đẩy lên repository — xem mục [Hướng dẫn cài đặt](#-hướng-dẫn-cài-đặt--chạy-dự-án) bên dưới để cấu hình trước khi chạy.
 
 ---
 
-## ✨ Tính năng nổi bật
+## ✨ Tính năng chính
 
-### 💬 1. Giao tiếp Thời gian thực (Realtime Chat)
+### 🔐 1. Xác thực & Hồ sơ người dùng
+- Đăng ký / Đăng nhập bằng **Email & Password**, **Google** và **GitHub** qua Firebase Auth, kèm khôi phục mật khẩu.
+- Tự động duy trì phiên đăng nhập & điều hướng thông minh bằng **GoRouter** (`refreshListenable`).
+- Cập nhật tên hiển thị, trạng thái cá nhân và ảnh đại diện (nén ảnh & tải trực tiếp qua **Cloudinary API**).
+- Theo dõi trạng thái hoạt động thời gian thực (**Presence:** Online / Hoạt động X phút trước) và chuyển đổi **Light / Dark Mode**.
 
-- **Chat 1-1 & Group Chat**: Trò chuyện trực tiếp hoặc tạo nhóm dự án với số lượng thành viên không giới hạn.
-- **Trạng thái Hoạt động (Presence)**: Hiển thị chấm xanh 🟢 khi người dùng online và "Hoạt động x phút trước" khi họ tắt app.
-- **Trạng thái Tin nhắn**: Đã gửi, đã nhận, và Đã xem (Read receipts).
-- **Gọi thoại & Video Call**: Tích hợp SDK ZegoCloud hỗ trợ gọi điện trực tiếp hoặc họp nhóm trực tuyến.
+### 💬 2. Hệ thống Trò chuyện Thời gian thực (OTT Chat)
+- **Chat 1-1 & Group Chat:** Tự động sinh mã phòng 1-1 từ cặp UID hoặc UUID cho nhóm; hiển thị tên & avatar từng thành viên trong nhóm.
+- **Tương tác nâng cao:**
+  - **Vuốt sang phải để Trả lời (Reply):** Nhấn vào khối trích dẫn để tự động cuộn và nháy sáng tin nhắn gốc.
+  - **Thả cảm xúc (Reactions):** Nhấn giữ chọn Emoji (`👍`, `❤️`, `😂`, `😮`, `😢`, `😡`) và gom nhóm số lượng dưới bong bóng chat.
+  - **Chuyển tiếp (Forward), Chỉnh sửa (Edit), Thu hồi (Recall)** và **Ghim tin nhắn (Pin)** lên thanh nổi đầu khung chat.
+  - **Realtime Typing Indicator** (`Đang gõ...`) và **Read Receipts** (`Đã gửi` / `Đã xem` kèm danh sách người đã đọc trong nhóm).
+- **Đa phương tiện & Cuộc gọi:** Gửi hình ảnh (xem full-screen zoomable + **Media Gallery**), ghi âm & phát **tin nhắn thoại (Voice Message)**, tìm kiếm trong đoạn chat, và gọi thoại/video qua **ZegoCloud**.
+- **Quản trị Nhóm:** Đổi tên/ảnh nhóm realtime, thêm/kick thành viên (chỉ Admin), rời nhóm (tự động chuyển quyền Admin cho thành viên tiếp theo) và **Mute** thông báo lưu đồng bộ trên Firestore.
 
-### 📋 2. Quản lý Công việc (Task Management)
+### 📋 3. Quản lý Công việc & Dự án (Agile / Kanban)
+- **Không gian Dự án & RBAC:** Tạo/chỉnh sửa dự án với mã màu định danh; phân quyền 3 cấp **Owner / Admin / Member** (Owner có quyền phân quyền Admin, xóa thành viên và xóa toàn bộ dự án kèm task con).
+- **Bảng Kanban Kéo Thả:** 4 cột chuẩn (`CẦN LÀM`, `ĐANG LÀM`, `ĐANG DUYỆT`, `HOÀN THÀNH`) sử dụng `LongPressDraggable` & `DragTarget`, đồng bộ trạng thái tức thì và hỗ trợ lọc theo độ ưu tiên (`High / Medium / Low`).
+- **Calendar View:** Chọn ngày trên lịch tháng để xem nhanh các công việc tới hạn.
+- **Chi tiết Task thông minh:** Dùng chung 1 Action Sheet cho Tạo mới & Chỉnh sửa, hỗ trợ gán nhiều người phụ trách (bao gồm cả chính mình), Tags/Labels, Deadline và **Checklist công việc con đồng bộ realtime kèm thanh tiến trình (`LinearProgressIndicator`)**.
+- **Dashboard & Báo cáo PDF:** Biểu đồ tròn (`fl_chart`) thống kê trạng thái công việc và **xuất báo cáo PDF** hỗ trợ phân trang tự động & tiếng Việt Unicode.
 
-- **Kanban Board**: Quản lý trạng thái công việc (Cần làm, Đang làm, Review, Hoàn thành) trực quan qua bảng kéo thả.
-- **Calendar View**: Theo dõi Deadline công việc theo lịch biểu.
-- **Dashboard & Báo cáo**: Biểu đồ thống kê tự động về tiến độ dự án. Hỗ trợ **Xuất báo cáo PDF** trực tiếp từ app.
-
-### 🎨 3. UI/UX Hiện đại & Tính năng bổ trợ
-
-- **Giao diện Sakura & Dark Mode**: Thiết kế hiện đại với tone màu Sakura nhẹ nhàng, tích hợp sẵn Dark Mode để bảo vệ mắt khi làm việc ban đêm.
-- **Global Search (Tìm kiếm toàn cục)**: Tìm nhanh nội dung tin nhắn cũ hoặc công việc chỉ với một từ khóa.
+### 🔎 4. Tìm kiếm Toàn cục & Thông báo Đẩy
+- **Global Search:** Tìm kiếm xuyên suốt cả **Công việc** lẫn **Tin nhắn** và bấm để mở thẳng chi tiết công việc hoặc phòng chat tương ứng.
+- **Thông báo (Notifications):** Kết hợp Local Notifications và **Firebase Cloud Messaging (FCM)** với **Cloud Functions v2** (`functions/index.js`) gửi đẩy khi có công việc mới hoặc tin nhắn mới (tôn trọng trạng thái Mute).
 
 ---
 
-## 📸 Ảnh chụp màn hình (Screenshots)
+## 📸 Ảnh chụp màn hình
 
-<!-- Bạn hãy chụp ảnh màn hình các chức năng và sửa đường dẫn src ở dưới nhé -->
 <div align="center">
-  <table style="width:100%">
+  <table>
     <tr>
       <td align="center">
-        <img src="assets/images/screenshot_1_placeholder.jpg" width="200" alt="Màn hình Trang chủ"/>
-        <br/><b>Trang chủ (Home)</b>
+        <img src="assets/images/screenshot_1_placeholder.jpg" width="190" alt="Màn hình Trang chủ" />
+        <br /><sub><b>Trang chủ (Home)</b></sub>
       </td>
       <td align="center">
-        <img src="assets/images/screenshot_2_placeholder.jpg" width="200" alt="Màn hình Trò chuyện"/>
-        <br/><b>Trò chuyện (Chat)</b>
+        <img src="assets/images/screenshot_2_placeholder.jpg" width="190" alt="Màn hình Trò chuyện" />
+        <br /><sub><b>Trò chuyện (Realtime Chat)</b></sub>
       </td>
       <td align="center">
-        <img src="assets/images/screenshot_3_placeholder.jpg" width="200" alt="Màn hình Kanban"/>
-        <br/><b>Bảng Kanban (Tasks)</b>
+        <img src="assets/images/screenshot_3_placeholder.jpg" width="190" alt="Bảng Kanban" />
+        <br /><sub><b>Bảng Kanban (Tasks)</b></sub>
       </td>
       <td align="center">
-        <img src="assets/images/screenshot_4_placeholder.jpg" width="200" alt="Màn hình Cài đặt"/>
-        <br/><b>Màn hình Cài đặt</b>
+        <img src="assets/images/screenshot_4_placeholder.jpg" width="190" alt="Cài đặt hồ sơ" />
+        <br /><sub><b>Hồ sơ & Cài đặt</b></sub>
       </td>
     </tr>
   </table>
@@ -63,74 +84,104 @@
 
 ---
 
-## 🛠️ Công nghệ sử dụng (Tech Stack)
+## 🛠️ Công nghệ sử dụng
 
-- **Framework**: [Flutter](https://flutter.dev/) (Dart)
-- **Backend (BaaS)**: [Firebase](https://firebase.google.com/)
-  - Authentication (Email & Google)
-  - Cloud Firestore (Database)
-  - Firebase Cloud Messaging (Push Notifications)
-- **State Management**: [Riverpod](https://riverpod.dev/)
-- **Third-party Services**:
-  - [ZegoCloud](https://www.zegocloud.com/) (Call UIKit)
-  - [pdf](https://pub.dev/packages/pdf) (PDF Generation)
-  - [fl_chart](https://pub.dev/packages/fl_chart) (Charts)
+| Lớp hệ thống | Công nghệ / Thư viện |
+| :--- | :--- |
+| **Client Framework** | Flutter 3.10+, Dart 3.10+ |
+| **State Management & Routing** | `flutter_riverpod`, `go_router` |
+| **Backend (BaaS)** | Firebase Auth, Cloud Firestore, Firebase Cloud Messaging, Cloud Functions v2 (Node.js 24) |
+| **Media & Storage** | Cloudinary REST API (`dio`, `image_picker`), `flutter_secure_storage`, `shared_preferences` |
+| **Voice & Video Call** | `record`, `audioplayers`, `zego_uikit_prebuilt_call` |
+| **UI/UX, Biểu đồ & Báo cáo** | `google_fonts` (Nunito), `gap`, `fl_chart`, `pdf`, `open_filex` |
 
 ---
 
-## 🚀 Hướng dẫn cài đặt và chạy dự án
+## 📁 Cấu trúc thư mục
+
+```text
+teamsync_mobile/
+├── functions/                     # Firebase Cloud Functions v2 (Push FCM cho Chat & Task)
+│   ├── index.js
+│   └── package.json
+├── lib/
+│   ├── core/
+│   │   ├── routes/                # Cấu hình GoRouter & Auth redirect
+│   │   └── utils/                 # Presence, Push Notification, PDF Report, Theme, SecureStorage
+│   ├── features/
+│   │   ├── auth/                  # Đăng nhập, Đăng ký, Quên mật khẩu, HomeScreen, User Repository
+│   │   ├── chat/                  # Chat 1-1 & Group, Media/Search/Settings, AudioBubble, CallScreen
+│   │   ├── profile/               # Hồ sơ cá nhân, đổi Avatar/Mật khẩu, Dark Mode
+│   │   ├── projects/              # Project & Task Models/Repositories, Kanban/Calendar/Dashboard, RBAC
+│   │   └── search/                # Global Search (Công việc & Tin nhắn)
+│   └── main.dart                  # Điểm khởi chạy, Theme Sakura/Dark & ProviderScope
+├── firestore.indexes.json         # Định nghĩa Composite Indexes cho Cloud Firestore
+├── firebase.json                  # Cấu hình Firebase CLI (Flutter, Firestore, Functions)
+└── pubspec.yaml
+```
+
+---
+
+## 🗄️ Cấu trúc Firestore Schema
+
+- **`users/{uid}`:** `{ uid, name, email, avatar, statusMessage, fcmToken, isOnline, lastSeen, createdAt }`
+- **`chat_rooms/{roomId}`:** `{ roomId, isGroup, groupName, groupAvatar, adminId, users, mutedBy, typing, lastMessage, lastMessageId, lastMessageSenderId, lastMessageReadBy, lastTimestamp }`
+  - **Sub-collection `messages/{messageId}`:** `{ senderId, receiverId, text, type, mediaUrl, replyToId, isDeleted, isEdited, isPinned, reactions, readBy, createdAt }`
+- **`projects/{projectId}`:** `{ name, description, colorHex, memberIds, roles, createdBy, createdAt }`
+- **`tasks/{taskId}`:** `{ projectId, title, description, status, priority, assigneeIds, tags, checklist, deadline, createdBy, createdAt, updatedAt }`
+
+---
+
+## 🚀 Hướng dẫn cài đặt & chạy dự án
 
 ### Yêu cầu hệ thống
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) `>= 3.10.4`
+- Android Studio / Xcode / VS Code
+- Tài khoản [Firebase](https://console.firebase.google.com/) và [Cloudinary](https://cloudinary.com/) (tùy chọn [ZegoCloud](https://www.zegocloud.com/) nếu dùng gọi thoại/video)
 
-- Cài đặt [Flutter SDK](https://docs.flutter.dev/get-started/install) (Phiên bản >= 3.10.x).
-- Android Studio / VS Code.
-- Môi trường phát triển cho Android hoặc iOS.
+### Các bước thực hiện
 
-### Các bước cài đặt
-
-**1. Clone dự án**
-
+**1. Clone dự án & cài đặt dependencies**
 ```bash
 git clone https://github.com/VuTriDung1123/TeamSync_Mobile.git
 cd TeamSync_Mobile
-```
-
-**2. Cài đặt các packages**
-
-```bash
-flutter clean
 flutter pub get
 ```
 
-**3. Cấu hình Firebase (Bắt buộc)**
-Vì lý do bảo mật, file `google-services.json` (Android) và `GoogleService-Info.plist` (iOS) không được đưa lên GitHub. Bạn cần phải:
+**2. Cấu hình Firebase**
+- Tạo project trên Firebase Console, bật **Authentication** (Email/Password, Google, GitHub) và **Cloud Firestore**.
+- Chạy `flutterfire configure` (hoặc đặt thủ công `android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist` và `lib/firebase_options.dart`).
+- Triển khai Composite Indexes cho Firestore:
+```bash
+firebase deploy --only firestore:indexes
+```
 
-- Tạo một Project trên [Firebase Console](https://console.firebase.google.com/).
-- Bật tính năng **Authentication** (Email/Password & Google) và **Firestore Database**.
-- Tải file cấu hình Firebase và đặt vào đúng vị trí:
-  - `android/app/google-services.json`
-  - `ios/Runner/GoogleService-Info.plist`
-
-**4. Cấu hình Biến môi trường (.env)**
-Tạo một file có tên `.env` ở thư mục gốc của dự án và thêm thông tin ZegoCloud của bạn (nếu bạn muốn dùng tính năng gọi điện):
-
+**3. Tạo file biến môi trường `.env` tại thư mục gốc**
 ```env
+# Bắt buộc cho upload ảnh đại diện, ảnh chat & tin nhắn thoại
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_UPLOAD_PRESET=your_unsigned_upload_preset
+
+# Tùy chọn — chỉ cần nếu sử dụng tính năng gọi thoại / video ZegoCloud
 ZEGO_APP_ID=your_zego_app_id
 ZEGO_APP_SIGN=your_zego_app_sign
 ```
 
-**5. Chạy ứng dụng**
+**4. (Tùy chọn) Triển khai Cloud Functions cho Push Notifications**
+```bash
+cd functions
+npm install
+cd ..
+firebase deploy --only functions
+```
 
+**5. Chạy ứng dụng**
 ```bash
 flutter run
 ```
 
 ---
 
-## 🤝 Đóng góp (Contributing)
+## 📄 Giấy phép
 
-Vì đây là dự án cá nhân (Personal Project) phục vụ cho mục đích học tập và xây dựng Portfolio, các Pull Requests tính năng mới có thể không được merge thường xuyên. Tuy nhiên, nếu bạn phát hiện bug hoặc muốn tối ưu code, tôi rất trân trọng mọi đóng góp!
-
-## 📝 Giấy phép (License)
-
-Dự án được phân phối dưới giấy phép **MIT License**. Bạn có thể sử dụng và tham khảo mã nguồn một cách tự do. Chi tiết xem tại file [LICENSE](LICENSE).
+Dự án được phát hành theo giấy phép **MIT License**. Bạn có thể tự do tham khảo, học tập và phát triển mở rộng.
