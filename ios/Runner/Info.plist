@@ -45,5 +45,11 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TeamSync cần truy cập thư viện ảnh để tải ảnh đại diện và gửi hình ảnh trong cuộc trò chuyện.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>TeamSync cần quyền sử dụng Camera để thực hiện cuộc gọi video và chụp ảnh.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TeamSync cần quyền sử dụng Micro để ghi âm tin nhắn thoại và gọi điện.</string>
 </dict>
 </plist>
