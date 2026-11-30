@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
   import 'package:gap/gap.dart';
 
   // Các file import cần thiết
-  import '../../../../core/utils/push_notification_service.dart';
   import '../../../chat/data/chat_repository.dart';
 import '../../../chat/presentation/screens/chat_screen.dart';
   import '../../../chat/presentation/screens/create_group_sheet.dart';
@@ -20,7 +19,6 @@ import '../../../projects/data/models/task_model.dart';
 
     @override
     Widget build(BuildContext context, WidgetRef ref) {
-      Future.microtask(() => PushNotificationService().initNotifications());
       final colorScheme = Theme.of(context).colorScheme;
 
       // Bọc toàn bộ trong DefaultTabController để tạo 2 Tab vuốt qua lại được

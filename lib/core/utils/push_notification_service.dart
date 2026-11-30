@@ -1,75 +1,183 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class PushNotificationService {
+  static final PushNotificationService _instance = PushNotificationService._internal();
+  factory PushNotificationService() => _instance;
+  PushNotificationService._internal();
+
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
-  // Khởi tạo công cụ bắn thông báo cục bộ
+  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   final FlutterLocalNotificationsPlugin _localNotif = FlutterLocalNotificationsPlugin();
 
+  bool _initialized = false;
+  int _notificationCounter = 0;
+
+  StreamSubscription<User?>? _authSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _tasksSub;
+  StreamSubscription<String>? _tokenRefreshSub;
+  StreamSubscription<RemoteMessage>? _onMessageSub;
+
   Future<void> initNotifications() async {
-    final user = _auth.currentUser;
-    if (user == null) return;
+    if (_initialized) return;
+    _initialized = true;
 
-    // 1. Cài đặt icon cho thông báo (Dùng icon mặc định của app Android)
     const AndroidInitializationSettings initSettingsAndroid =
-    AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const DarwinInitializationSettings initSettingsDarwin = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
 
-    const InitializationSettings initSettings =
-    InitializationSettings(android: initSettingsAndroid);
+    const InitializationSettings initSettings = InitializationSettings(
+      android: initSettingsAndroid,
+      iOS: initSettingsDarwin,
+      macOS: initSettingsDarwin,
+    );
 
-    // FIX 1: Thêm chữ 'initializationSettings:' vào đây
-    await _localNotif.initialize(settings: initSettings);
+    try {
+      await _localNotif.initialize(settings: initSettings);
 
-    // Xin quyền hiển thị thông báo trên Android 13+
-    await _localNotif
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+      await _localNotif
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
 
-    debugPrint('✅ Đã khởi tạo hệ thống Thông báo Sinh viên!');
+      // Xin quyền FCM và hiển thị thông báo foreground
+      await _messaging.requestPermission(alert: true, badge: true, sound: true);
+    } catch (e) {
+      debugPrint('Error initializing notifications: $e');
+    }
 
-    // 2. BẮT ĐẦU THEO DÕI FIREBASE (Tuyệt chiêu ở đây)
-    _listenToNewTasks(user.uid);
+    _onMessageSub = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final notification = message.notification;
+      if (notification != null) {
+        _showNotification(
+          title: notification.title ?? 'TeamSync',
+          body: notification.body ?? '',
+        );
+      }
+    });
+
+    // Tự động đăng ký / hủy listener theo trạng thái đăng nhập
+    _authSub = _auth.authStateChanges().listen((user) {
+      if (user != null) {
+        _onUserSignedIn(user.uid);
+      } else {
+        _onUserSignedOut();
+      }
+    });
+
+    final currentUser = _auth.currentUser;
+    if (currentUser != null) {
+      _onUserSignedIn(currentUser.uid);
+    }
+  }
+
+  Future<void> _onUserSignedIn(String myUid) async {
+    await _saveFcmToken(myUid);
+    _listenToNewTasks(myUid);
+  }
+
+  void _onUserSignedOut() {
+    _tasksSub?.cancel();
+    _tasksSub = null;
+    _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
+  }
+
+  Future<void> _saveFcmToken(String myUid) async {
+    try {
+      final token = await _messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _firestore.collection('users').doc(myUid).set(
+          {'fcmToken': token},
+          SetOptions(merge: true),
+        );
+      }
+
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = _messaging.onTokenRefresh.listen((newToken) async {
+        final uid = _auth.currentUser?.uid;
+        if (uid != null && newToken.isNotEmpty) {
+          try {
+            await _firestore.collection('users').doc(uid).set(
+              {'fcmToken': newToken},
+              SetOptions(merge: true),
+            );
+          } catch (e) {
+            debugPrint('Error refreshing FCM token: $e');
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('Error saving FCM token: $e');
+    }
+  }
+
+  Future<void> clearFcmToken() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await _firestore.collection('users').doc(uid).set(
+        {'fcmToken': FieldValue.delete()},
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('Error clearing FCM token: $e');
+    }
   }
 
   void _listenToNewTasks(String myUid) {
-    // Lắng nghe bảng 'tasks' xem có biến động gì không
-    _firestore
+    _tasksSub?.cancel();
+    bool isFirstSnapshot = true;
+
+    _tasksSub = _firestore
         .collection('tasks')
-        .where('assigneeId', isEqualTo: myUid) // Chỉ quan tâm Task của mình
+        .where('assigneeIds', arrayContains: myUid)
         .snapshots()
-        .listen((snapshot) {
+        .listen(
+      (snapshot) {
+        if (isFirstSnapshot) {
+          isFirstSnapshot = false;
+          return;
+        }
 
-      // Lặp qua những thay đổi MỚI NHẤT
-      for (var change in snapshot.docChanges) {
-        // Nếu có 1 Task MỚI VỪA ĐƯỢC TẠO THÊM (added)
-        if (change.type == DocumentChangeType.added) {
-          final taskData = change.doc.data();
-          if (taskData == null) continue;
+        for (final change in snapshot.docChanges) {
+          if (change.type == DocumentChangeType.added) {
+            final taskData = change.doc.data();
+            if (taskData == null) continue;
 
-          // Kiểm tra xem task này có phải vừa tạo trong vòng 1 phút đổ lại không
-          final createdAt = (taskData['createdAt'] as Timestamp).toDate();
-          if (DateTime.now().difference(createdAt).inMinutes < 1) {
+            final rawCreatedAt = taskData['createdAt'];
+            final DateTime? createdAt =
+                rawCreatedAt is Timestamp ? rawCreatedAt.toDate() : null;
 
-            // Bắn thông báo nảy lên màn hình!
-            _showNotification(
-              title: 'Có công việc mới! 📋',
-              body: 'Bạn vừa được giao task: "${taskData['title']}"',
-            );
+            final isRecent = createdAt == null ||
+                DateTime.now().difference(createdAt).inMinutes < 2;
+
+            if (isRecent) {
+              final title = (taskData['title'] ?? 'Công việc mới').toString();
+              _showNotification(
+                title: 'Có công việc mới! 📋',
+                body: 'Bạn vừa được giao task: "$title"',
+              );
+            }
           }
         }
-      }
-    });
+      },
+      onError: (e) => debugPrint('Error listening to tasks notifications: $e'),
+    );
   }
 
-  // Hàm cấu hình giao diện của cái bảng thông báo rớt từ trên xuống
   Future<void> _showNotification({required String title, required String body}) async {
     const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
-      'teamsync_channel', // ID của kênh thông báo
-      'TeamSync Notifications', // Tên kênh
+      'teamsync_channel',
+      'TeamSync Notifications',
       channelDescription: 'Thông báo công việc và tin nhắn',
       importance: Importance.max,
       priority: Priority.high,
@@ -77,15 +185,33 @@ class PushNotificationService {
       playSound: true,
       enableVibration: true,
     );
+    const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails();
+    const NotificationDetails platformDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: darwinDetails,
+      macOS: darwinDetails,
+    );
 
-    const NotificationDetails platformDetails = NotificationDetails(android: androidDetails);
+    _notificationCounter = (_notificationCounter + 1) % 100000;
+    final id = (DateTime.now().millisecondsSinceEpoch % 100000) + _notificationCounter;
 
-    // FIX 2: Thêm tên tham số (id, title, body, notificationDetails) vào đây
     await _localNotif.show(
-      id: DateTime.now().millisecond, // ID ngẫu nhiên cho thông báo
+      id: id,
       title: title,
       body: body,
       notificationDetails: platformDetails,
     );
+  }
+
+  void dispose() {
+    _initialized = false;
+    _authSub?.cancel();
+    _tasksSub?.cancel();
+    _tokenRefreshSub?.cancel();
+    _onMessageSub?.cancel();
+    _authSub = null;
+    _tasksSub = null;
+    _tokenRefreshSub = null;
+    _onMessageSub = null;
   }
 }

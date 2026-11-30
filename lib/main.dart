@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'core/utils/presence_service.dart';
+import 'core/utils/push_notification_service.dart';
 import 'core/utils/theme_provider.dart';
 
 void main() async {
@@ -38,11 +39,13 @@ class _TeamSyncAppState extends ConsumerState<TeamSyncApp> {
   void initState() {
     super.initState();
     PresenceService().init();
+    PushNotificationService().initNotifications();
   }
 
   @override
   void dispose() {
     PresenceService().dispose();
+    PushNotificationService().dispose();
     super.dispose();
   }
 
